@@ -1,0 +1,180 @@
+"""Project input schema, loaded from YAML and validated."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import yaml
+
+from .weather import Weather, read_epw
+
+
+@dataclass(frozen=True)
+class Site:
+    design_db_c: float  # design-day dry-bulb for heat rejection, C
+    weather: Weather | None = None  # set when an EPW file is given; enables economizer hours
+
+
+@dataclass(frozen=True)
+class ITLoad:
+    racks: int
+    kw_per_rack: float
+    liquid_capture: float  # fraction of IT heat captured by direct-to-chip liquid, 0-1
+
+
+@dataclass(frozen=True)
+class LiquidLoop:
+    supply_c: float
+    delta_t_k: float
+    cdu_capacity_kw: float
+    pipe_velocity_ms: float = 2.0
+    pipe_length_m: float = 150.0
+    cdu_approach_k: float = 0.0  # facility supply must be <= supply_c - this; 0 = thermodynamic limit only
+
+
+@dataclass(frozen=True)
+class AirSide:
+    delta_t_k: float = 12.0
+    chw_supply_c: float | None = None  # CRAH chilled-water supply; None = air heat goes to the facility loop
+
+
+@dataclass(frozen=True)
+class HeatRejection:
+    facility_supply_c: float  # water temperature the heat rejection plant must deliver
+    approach_k: float = 5.0  # dry cooler approach to design dry-bulb
+    chiller_cop: float = 6.0  # used only if a chiller is required
+
+
+@dataclass(frozen=True)
+class EnergyPlusOptions:
+    """Inputs used only by the EnergyPlus model. All required when the section is present."""
+
+    chw_delta_t_k: float  # CRAH chilled-water temperature rise
+    plant_pump_head_kpa: float  # facility and chilled-water plant pumps
+    condenser_pump_head_kpa: float  # dry-cooler loop pumps
+    cdu_pump_head_kpa: float  # technology cooling system (secondary) pumps inside the CDUs
+    pump_efficiency: float  # wire-to-water, for CDU pumps (plant pumps use EnergyPlus motor efficiency)
+    fan_pressure_pa: float  # CRAH fan total pressure
+    fan_efficiency: float  # CRAH fan wire-to-air efficiency
+    hx_min_delta_t_k: float  # economizer HX turns on when condenser water is this much colder than return
+    hx_approach_k: float  # dry-cooler loop setpoint = plant setpoint - this
+    timesteps_per_hour: int = 4
+
+
+@dataclass(frozen=True)
+class Project:
+    name: str
+    site: Site
+    it: ITLoad
+    liquid_loop: LiquidLoop
+    air: AirSide = field(default_factory=AirSide)
+    heat_rejection: HeatRejection | None = None
+    energyplus: EnergyPlusOptions | None = None
+
+
+def _require(section: dict, key: str, where: str) -> object:
+    if key not in section:
+        raise ValueError(f"missing required input '{where}.{key}'")
+    return section[key]
+
+
+def _positive(value: float, name: str) -> float:
+    if value <= 0:
+        raise ValueError(f"{name} must be positive, got {value}")
+    return value
+
+
+def load_project(path: str | Path) -> Project:
+    with Path(path).open(encoding="utf-8") as fh:
+        raw = yaml.safe_load(fh)
+    if not isinstance(raw, dict):
+        raise ValueError("input file must contain a YAML mapping")
+
+    it_raw = _require(raw, "it", "root")
+    capture = float(_require(it_raw, "liquid_capture", "it"))
+    if not 0.0 <= capture <= 1.0:
+        raise ValueError(f"it.liquid_capture must be between 0 and 1, got {capture}")
+
+    loop_raw = _require(raw, "liquid_loop", "root")
+    air_raw = raw.get("air", {}) or {}
+    hr_raw = raw.get("heat_rejection")
+
+    project = Project(
+        name=str(raw.get("name", "unnamed project")),
+        site=_load_site(raw, path),
+        it=ITLoad(
+            racks=int(_positive(int(_require(it_raw, "racks", "it")), "it.racks")),
+            kw_per_rack=_positive(float(_require(it_raw, "kw_per_rack", "it")), "it.kw_per_rack"),
+            liquid_capture=capture,
+        ),
+        liquid_loop=LiquidLoop(
+            supply_c=float(_require(loop_raw, "supply_c", "liquid_loop")),
+            delta_t_k=_positive(float(_require(loop_raw, "delta_t_k", "liquid_loop")), "liquid_loop.delta_t_k"),
+            cdu_capacity_kw=_positive(
+                float(_require(loop_raw, "cdu_capacity_kw", "liquid_loop")), "liquid_loop.cdu_capacity_kw"
+            ),
+            pipe_velocity_ms=float(loop_raw.get("pipe_velocity_ms", 2.0)),
+            pipe_length_m=float(loop_raw.get("pipe_length_m", 150.0)),
+            cdu_approach_k=float(loop_raw.get("cdu_approach_k", 0.0)),
+        ),
+        air=AirSide(
+            delta_t_k=_positive(float(air_raw.get("delta_t_k", 12.0)), "air.delta_t_k"),
+            chw_supply_c=float(air_raw["chw_supply_c"]) if "chw_supply_c" in air_raw else None,
+        ),
+        heat_rejection=(
+            HeatRejection(
+                facility_supply_c=float(_require(hr_raw, "facility_supply_c", "heat_rejection")),
+                approach_k=float(hr_raw.get("approach_k", 5.0)),
+                chiller_cop=_positive(float(hr_raw.get("chiller_cop", 6.0)), "heat_rejection.chiller_cop"),
+            )
+            if hr_raw
+            else None
+        ),
+        energyplus=_load_energyplus(raw.get("energyplus")),
+    )
+    check_temperatures(project)
+    return project
+
+
+def check_temperatures(project: Project) -> None:
+    """Reject inputs where the facility water cannot cool the liquid loop through the CDU."""
+    hr, loop = project.heat_rejection, project.liquid_loop
+    if hr is None or project.it.liquid_capture == 0:
+        return
+    limit = loop.supply_c - loop.cdu_approach_k
+    if hr.facility_supply_c > limit:
+        raise ValueError(
+            f"heat_rejection.facility_supply_c ({hr.facility_supply_c} C) must be <= liquid_loop.supply_c "
+            f"({loop.supply_c} C) - cdu_approach_k ({loop.cdu_approach_k} K) = {limit} C: "
+            "the CDU cannot cool its loop below the facility water temperature"
+        )
+
+
+def _load_energyplus(ep_raw: dict | None) -> EnergyPlusOptions | None:
+    if not ep_raw:
+        return None
+    def num(key: str) -> float:
+        return _positive(float(_require(ep_raw, key, "energyplus")), f"energyplus.{key}")
+    return EnergyPlusOptions(
+        chw_delta_t_k=num("chw_delta_t_k"),
+        plant_pump_head_kpa=num("plant_pump_head_kpa"),
+        condenser_pump_head_kpa=num("condenser_pump_head_kpa"),
+        cdu_pump_head_kpa=num("cdu_pump_head_kpa"),
+        pump_efficiency=num("pump_efficiency"),
+        fan_pressure_pa=num("fan_pressure_pa"),
+        fan_efficiency=num("fan_efficiency"),
+        hx_min_delta_t_k=num("hx_min_delta_t_k"),
+        hx_approach_k=num("hx_approach_k"),
+        timesteps_per_hour=int(ep_raw.get("timesteps_per_hour", 4)),
+    )
+
+
+def _load_site(raw: dict, path: str | Path) -> Site:
+    site_raw = _require(raw, "site", "root")
+    if "epw" in site_raw:
+        epw_path = Path(str(site_raw["epw"]))
+        if not epw_path.is_absolute():  # relative paths are relative to the input file
+            epw_path = Path(path).parent / epw_path
+        weather = read_epw(epw_path)
+        return Site(design_db_c=weather.design_db_0_4pct(), weather=weather)
+    return Site(design_db_c=float(_require(site_raw, "design_db_c", "site")))

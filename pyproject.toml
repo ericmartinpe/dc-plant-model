@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "datacenter-cooling-sizer"
+version = "0.1.0"
+description = "Parametric first-pass sizing for data center liquid and air cooling."
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[tool.setuptools]
+packages = ["sizer"]
+
+[tool.setuptools.package-data]
+sizer = ["data/*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
