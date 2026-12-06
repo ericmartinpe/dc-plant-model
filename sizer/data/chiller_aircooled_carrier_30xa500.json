@@ -1,0 +1,63 @@
+{
+  "source": "EnergyPlus 25.2 DataSets/AirCooledChiller.idf. That file states the curves were developed from manufacturer catalog data.",
+  "name": "ElectricEIRChiller Carrier 30XA500 1609.4kW/2.9COP",
+  "reference_capacity_w": 1609400.0,
+  "reference_cop": 2.9,
+  "reference_leaving_chilled_water_temperature_c": 6.67,
+  "reference_entering_condenser_fluid_temperature_c": 35.0,
+  "minimum_part_load_ratio": 0.1,
+  "maximum_part_load_ratio": 1.15,
+  "optimum_part_load_ratio": 1.0,
+  "minimum_unloading_ratio": 0.1,
+  "condenser_type": "AirCooled",
+  "curves": {
+    "capft": {
+      "type": "Curve:Biquadratic",
+      "name": "ElectricEIRChiller Carrier 30XA500 1609.4kW/2.9COP CAPFT",
+      "fields": {
+        "coefficient1_constant": -0.3479426478,
+        "coefficient2_x": 0.0637388098,
+        "coefficient3_x_2": -0.0007955045,
+        "coefficient4_y": 0.0712741456,
+        "coefficient5_y_2": -0.0010660025,
+        "coefficient6_x_y": -0.0009234587,
+        "minimum_value_of_x": 4.44,
+        "maximum_value_of_x": 10.0,
+        "minimum_value_of_y": 29.44,
+        "maximum_value_of_y": 46.11,
+        "minimum_curve_output": 0.7513,
+        "maximum_curve_output": 1.1148
+      }
+    },
+    "eirft": {
+      "type": "Curve:Biquadratic",
+      "name": "ElectricEIRChiller Carrier 30XA500 1609.4kW/2.9COP EIRFT",
+      "fields": {
+        "coefficient1_constant": 0.089134815,
+        "coefficient2_x": 0.0280734482,
+        "coefficient3_x_2": 0.0016909915,
+        "coefficient4_y": 0.0230561531,
+        "coefficient5_y_2": 0.0001663802,
+        "coefficient6_x_y": -0.0015023227,
+        "minimum_value_of_x": 4.44,
+        "maximum_value_of_x": 10.0,
+        "minimum_value_of_y": 29.44,
+        "maximum_value_of_y": 46.11,
+        "minimum_curve_output": 0.8809,
+        "maximum_curve_output": 1.3909
+      }
+    },
+    "eirfplr": {
+      "type": "Curve:Quadratic",
+      "name": "ElectricEIRChiller Carrier 30XA500 1609.4kW/2.9COP EIRFPLR",
+      "fields": {
+        "coefficient1_constant": 0.0,
+        "coefficient2_x": 1.0,
+        "coefficient3_x_2": 0.0,
+        "minimum_value_of_x": 0.15,
+        "maximum_value_of_x": 1.0
+      }
+    }
+  },
+  "license": "EnergyPlus, Copyright (c) 1996-2025, The Board of Trustees of the University of Illinois, The Regents of the University of California, through Lawrence Berkeley National Laboratory (subject to receipt of any required approvals from the U.S. Dept. of Energy), Oak Ridge National Laboratory, managed by UT-Battelle, Alliance for Sustainable Energy, LLC, and other contributors. All rights reserved. Redistributed under the EnergyPlus license (BSD-style); full text in sizer/data/LICENSE-EnergyPlus.txt."
+}

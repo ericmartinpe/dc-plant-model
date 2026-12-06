@@ -14,10 +14,10 @@ dependencies = ["PyYAML>=6.0"]
 dev = ["pytest>=7.0"]
 
 [tool.setuptools]
-packages = ["sizer"]
+packages = ["sizer", "sizer.eplus"]
 
 [tool.setuptools.package-data]
-sizer = ["data/*.csv"]
+sizer = ["data/*.csv", "data/*.json", "data/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
