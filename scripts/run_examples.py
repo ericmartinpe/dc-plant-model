@@ -1,0 +1,46 @@
+"""Run the EnergyPlus model for every example input and print a Markdown summary table.
+
+Usage: python scripts/run_examples.py [inputs/*.yaml ...]   (default: all inputs except example.yaml)
+Outputs go to runs/<input name>/. Needs EnergyPlus 25.2 (see sizer/eplus/run.py for the search order).
+"""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from sizer.config import load_project  # noqa: E402
+from sizer.eplus import simulate  # noqa: E402
+from sizer.sizing import size_project  # noqa: E402
+
+
+def main(argv: list[str]) -> int:
+    inputs = [Path(a) for a in argv] or sorted(p for p in (ROOT / "inputs").glob("*.yaml") if p.stem != "example")
+    rows = []
+    for path in inputs:
+        project = load_project(path)
+        result = size_project(project)
+        ep = simulate(project, result, ROOT / "runs" / path.stem)
+        econ = {p.key: p.economizer_only_h for p in ep.plants}
+        rows.append((
+            project.name, f"{project.it.liquid_capture:.0%}", f"{project.site.design_db_c:.1f}",
+            f"{ep.pue:.3f}", f"{ep.chiller_kwh / 1000:,.0f}", f"{ep.dry_cooler_fan_kwh / 1000:,.0f}",
+            f"{ep.pumps_kwh / 1000:,.0f}", f"{ep.crah_fan_and_cdu_pump_kwh / 1000:,.0f}",
+            f"{econ['Liquid']:,}" if "Liquid" in econ else "-", f"{econ.get('Air', 0):,}" if "Air" in econ else "-",
+            str(max(p.hours_above_setpoint for p in ep.plants)), f"{ep.warnings}/{ep.severe}",
+        ))
+        print(f"done: {path.name}", file=sys.stderr)
+    header = ("Case", "Liquid", "Design DB (C)", "PUE (cooling only)", "Chillers (MWh)", "Dry cooler fans (MWh)",
+              "Plant pumps (MWh)", "CRAH fans + CDU pumps (MWh)", "Liquid econ-only (h)", "Air econ-only (h)",
+              "Hours above setpoint", "E+ warnings/severe")
+    print("| " + " | ".join(header) + " |")
+    print("|" + "---|" * len(header))
+    for row in rows:
+        print("| " + " | ".join(row) + " |")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

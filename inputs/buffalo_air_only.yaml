@@ -1,0 +1,41 @@
+# Example input: 40 racks at 50 kW, all heat to air (no liquid cooling), Buffalo.
+# Site weather is read from the EPW file (path relative to this file). Source: TMY3, energyplus.net.
+# Values marked "assumption" are design choices for this example, not measured or vendor data.
+name: Buffalo 2 MW hall, air only
+
+site:
+  epw: ../weather/USA_NY_Buffalo.epw
+
+it:
+  racks: 40
+  kw_per_rack: 50
+  liquid_capture: 0.0
+
+liquid_loop:            # technology cooling system (TCS), CDU secondary side
+  supply_c: 35.0        # assumption
+  delta_t_k: 10.0       # assumption
+  cdu_capacity_kw: 1000 # assumption
+  cdu_approach_k: 3.0   # assumption: facility water must be at least this much colder than TCS supply
+  pipe_velocity_ms: 2.0
+  pipe_length_m: 150
+
+air:
+  delta_t_k: 12.0       # assumption: CRAH air temperature rise
+  chw_supply_c: 18.0    # assumption: CRAH chilled-water supply
+
+heat_rejection:
+  facility_supply_c: 32.0  # facility water to CDUs; 32 C is the ASHRAE W32 class upper limit
+  approach_k: 5.0          # assumption: dry cooler approach to ambient dry-bulb
+  chiller_cop: 6.0         # assumption: design-point estimate for the sizer only
+
+energyplus:                # used only by the EnergyPlus model (python -m sizer ... --energyplus)
+  chw_delta_t_k: 6.0           # assumption
+  plant_pump_head_kpa: 150     # assumption
+  condenser_pump_head_kpa: 100 # assumption
+  cdu_pump_head_kpa: 200       # assumption
+  pump_efficiency: 0.70        # assumption
+  fan_pressure_pa: 500         # assumption
+  fan_efficiency: 0.60         # assumption
+  hx_min_delta_t_k: 2.0        # value used in EnergyPlus example WaterSideEconomizer_Integrated.idf
+  hx_approach_k: 2.0           # assumption
+  timesteps_per_hour: 4
