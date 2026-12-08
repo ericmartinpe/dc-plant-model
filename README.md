@@ -6,7 +6,7 @@ This is a screening tool, not a design tool. It does not replace a load calculat
 
 ## Status
 
-- **Done:** physics core, Schedule 40 header sizing, CLI, EPW weather input, economizer hours, EnergyPlus plant model and annual PUE, optional hourly IT load profile, UPS and distribution losses, variable-speed fans and pumps, seven example runs, tests.
+- **Done:** physics core, Schedule 40 header sizing, CLI, EPW weather input, economizer hours, EnergyPlus plant model and annual PUE, optional hourly IT load profile, UPS and distribution losses, variable-speed fans and pumps, ASHRAE 90.4 annualized MLC screening, seven example runs, tests.
 
 ## Run it
 
@@ -18,6 +18,7 @@ python -m sizer inputs/example.yaml                  # sizing report
 python -m sizer inputs/example.yaml --energyplus     # plus an annual EnergyPlus run (outputs in runs/)
 python scripts/run_examples.py                       # all example inputs, Markdown summary table
 python scripts/run_profile_sweep.py                  # 106 load-profile runs (needs the profiles extra)
+python scripts/annualized_mlc.py                     # 90.4 annualized MLC screening, 96 runs
 pytest
 ```
 
@@ -121,7 +122,7 @@ Both plants held setpoint in all 8,760 hours, with no EnergyPlus warnings or sev
 
 - **IT energy matches the profile:** 2,000 kW × 0.6315 mean × 8,760 h = 11,064 MWh.
 - **Chiller energy falls 41%** for a 37% drop in IT energy. At constant flow, a smaller load means cooler return water, so the economizer HX carries the whole load at warmer outdoor temperatures. Air-plant economizer-only hours rise from 4,334 to 5,801.
-- **PUE rises at part load** (1.064 to 1.082) because fans and pumps stay at design flow: 565 MWh of fixed load spread over less IT energy. These runs use constant flow, so this rise is an upper bound. With `energyplus.variable_speed`, fan and pump power follows the load.
+- **PUE rises at part load** (1.064 to 1.082) because fans and pumps stay at design flow: 565 MWh of fixed load spread over less IT energy. These runs use constant flow, so this rise is an upper bound. With `energyplus.variable_speed`, fan and pump power follows the load (see the 90.4 MLC section).
 
 ### Profile sweep
 
@@ -135,6 +136,27 @@ All runs use constant-flow fans and pumps.
 - **Mean IT load sets the PUE.** Within one case and `l0`, the five load shapes differ by at most 0.009 in PUE (Phoenix air only, `l0` 0.4).
 - **PUE rises as the load falls.** For example, Seattle air only goes from 1.161 at 100% load to about 1.26 at a 40% mean, because the fixed fan and pump power is spread over less IT energy.
 - **Noise level and random seed barely matter.** Each changes PUE by 0.002 or less.
+
+## ASHRAE 90.4 annualized MLC (screening)
+
+`python scripts/annualized_mlc.py` runs each example case at constant 25%, 50%, 75% and 100% IT and computes the annualized MLC in the form of 90.4-2025 Equation 6.5: the sum of the four annual cooling energies divided by 2.5 × 8,760 h × design IT power. The model covers only the process cooling segment, so compare it with the **process cooling segment** column of Table 6.5, not the maximum annualized MLC. The script runs four variants, layering `inputs/mlc_assumptions.yaml` onto each input. The losses there just meet 90.4 Table 8.6. The variable-speed settings are assumptions.
+
+| Case | Base | + variable speed | + UPS and distribution losses | Both |
+|---|---|---|---|---|
+| Seattle, 70% liquid | 0.083 | 0.055 | 0.106 | 0.071 |
+| Seattle, air only | 0.201 | 0.135 | 0.225 | 0.151 |
+| Buffalo, 70% liquid | 0.091 | 0.064 | 0.118 | 0.082 |
+| Buffalo, air only | 0.227 | 0.161 | 0.254 | 0.179 |
+| Phoenix, 70% liquid | 0.201 | 0.166 | 0.246 | 0.201 |
+| Phoenix, air only | 0.387 | 0.312 | 0.432 | 0.348 |
+
+`--reuse` reads finished runs instead of running them again. The script also writes `runs/mlc/summary.csv`.
+
+All 96 runs held their plant setpoints in every hour with no severe errors. Two things this does not establish:
+- **Compliance.** This is not a 90.4 compliance calculation.
+- **Rack inlet conditions.** 90.4 Section 6.5.2(e) requires rack inlet conditions inside the recommended envelope for more than 8,460 h. There is no room air model, so this is not checked.
+
+The chiller curves are clamped at 10 °C leaving water (see Limitations). That is the largest remaining conservatism for the chiller-heavy Phoenix cases.
 
 ## Limitations
 

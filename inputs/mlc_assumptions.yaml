@@ -1,0 +1,15 @@
+# Assumptions layered onto the example inputs by scripts/annualized_mlc.py. All are assumptions for a
+# screening estimate, not vendor or project data.
+
+# UPS and ITE distribution segment efficiencies at % of design IT load. Assumption: an electrical design
+# that just meets the maximum design ELC of ASHRAE 90.4-2025 Table 8.6 (design IT load >= 100 kW).
+# 90.4 Section 6.5.2(g): the losses used in the MLC must be at least those used for the design ELC.
+electrical:
+  ups_efficiency: {25: 0.930, 50: 0.940, 75: 0.945, 100: 0.945}
+  distribution_efficiency: {25: 0.975, 50: 0.964, 75: 0.954, 100: 0.942}
+
+# Variable-speed CRAH fans, CDU pumps and plant pumps (goes under energyplus:).
+variable_speed:
+  min_flow_fraction: 0.30             # assumption: chiller and coil minimum flow
+  pump_control_head_fraction: 0.25    # assumption: differential-pressure setpoint as a share of design head
+  fan_control_pressure_fraction: 0.25 # assumption: static-pressure setpoint as a share of design pressure
