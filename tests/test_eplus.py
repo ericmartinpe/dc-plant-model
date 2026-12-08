@@ -29,7 +29,7 @@ EP_SECTION = (
 )
 
 
-def make(tmp_path, capture=0.70, chw="  chw_supply_c: 18\n"):
+def make(tmp_path, capture=0.70, chw="  chw_supply_c: 18\n", extra=""):
     write_epw(tmp_path / "t.epw")
     yml = tmp_path / "p.yaml"
     yml.write_text(
@@ -37,7 +37,7 @@ def make(tmp_path, capture=0.70, chw="  chw_supply_c: 18\n"):
         f"it:\n  racks: 40\n  kw_per_rack: 50\n  liquid_capture: {capture}\n"
         "liquid_loop:\n  supply_c: 35\n  delta_t_k: 10\n  cdu_capacity_kw: 1000\n  cdu_approach_k: 3\n"
         f"air:\n  delta_t_k: 12\n{chw}"
-        "heat_rejection:\n  facility_supply_c: 32\n  approach_k: 5\n" + EP_SECTION,
+        "heat_rejection:\n  facility_supply_c: 32\n  approach_k: 5\n" + EP_SECTION + extra,
         encoding="utf-8",
     )
     project = load_project(yml)
@@ -82,7 +82,7 @@ def test_economizer_lockout_schedule(tmp_path):
     # Air: enabled when OA <= 18 + 6 - 2 - 5 = 17 C. Every synthetic hour is 20 C or warmer -> 0.
     assert sum(economizer_schedule(p, air)) == 0
     files = schedule_files(p, r)
-    assert set(files) == {"economizer_liquid.csv", "economizer_air.csv"}
+    assert {"economizer_liquid.csv", "economizer_air.csv"} <= set(files)
     assert len(files["economizer_liquid.csv"].splitlines()) == 8760
 
 
@@ -99,7 +99,8 @@ def test_load_sign_is_cooling(tmp_path):
     p, r = make(tmp_path)
     m = build_model(p, r, tmp_path)
     # LoadProfile:Plant: negative = cooling load on the loop (I/O Reference 1.38.1.1.4).
-    assert m["Schedule:Constant"]["Liquid Load"]["hourly_value"] < 0
+    assert m["Schedule:File"]["Liquid Load"]["file_name"].endswith("load_liquid.csv")
+    assert all(float(v) < 0 for v in schedule_files(p, r)["load_liquid.csv"].splitlines())
 
 
 def test_biquad_clamps_inputs_and_output():

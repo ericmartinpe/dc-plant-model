@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from .load_profile import LoadProfile, load_profile_from_config
 from .weather import Weather, read_epw
 
 
@@ -46,6 +47,24 @@ class HeatRejection:
 
 
 @dataclass(frozen=True)
+class ElectricalLosses:
+    """UPS and ITE distribution segment efficiencies (ASHRAE 90.4 Section 8), each as
+    (fraction of design IT load, efficiency) points in ascending load order."""
+
+    ups: tuple[tuple[float, float], ...]
+    distribution: tuple[tuple[float, float], ...]
+
+
+@dataclass(frozen=True)
+class VariableSpeed:
+    """Variable-speed fans and pumps: flow follows heat at constant design delta-T. All required."""
+
+    min_flow_fraction: float  # flow floor, fraction of design
+    pump_control_head_fraction: float  # share of design pump head held by the differential-pressure setpoint
+    fan_control_pressure_fraction: float  # share of design fan pressure held by the static-pressure setpoint
+
+
+@dataclass(frozen=True)
 class EnergyPlusOptions:
     """Inputs used only by the EnergyPlus model. All required when the section is present."""
 
@@ -59,6 +78,7 @@ class EnergyPlusOptions:
     hx_min_delta_t_k: float  # economizer HX turns on when condenser water is this much colder than return
     hx_approach_k: float  # dry-cooler loop setpoint = plant setpoint - this
     timesteps_per_hour: int = 4
+    variable_speed: VariableSpeed | None = None  # None = fans and pumps at design flow all year
 
 
 @dataclass(frozen=True)
@@ -70,6 +90,8 @@ class Project:
     air: AirSide = field(default_factory=AirSide)
     heat_rejection: HeatRejection | None = None
     energyplus: EnergyPlusOptions | None = None
+    load_profile: LoadProfile | None = None  # None = constant 100% IT load all year
+    electrical: ElectricalLosses | None = None  # None = UPS and distribution losses not modeled
 
 
 def _require(section: dict, key: str, where: str) -> object:
@@ -131,6 +153,9 @@ def load_project(path: str | Path) -> Project:
             else None
         ),
         energyplus=_load_energyplus(raw.get("energyplus")),
+        load_profile=load_profile_from_config(raw["load_profile"], Path(path).parent) if raw.get("load_profile")
+        else None,
+        electrical=_load_electrical(raw.get("electrical")),
     )
     check_temperatures(project)
     return project
@@ -166,6 +191,47 @@ def _load_energyplus(ep_raw: dict | None) -> EnergyPlusOptions | None:
         hx_min_delta_t_k=num("hx_min_delta_t_k"),
         hx_approach_k=num("hx_approach_k"),
         timesteps_per_hour=int(ep_raw.get("timesteps_per_hour", 4)),
+        variable_speed=_load_variable_speed(ep_raw.get("variable_speed")),
+    )
+
+
+def _fraction(value: float, name: str, low_inclusive: bool = False) -> float:
+    if not (0.0 <= value <= 1.0 if low_inclusive else 0.0 < value <= 1.0):
+        raise ValueError(f"{name} must be in {'[0' if low_inclusive else '(0'}, 1], got {value}")
+    return value
+
+
+def _load_variable_speed(raw: dict | None) -> VariableSpeed | None:
+    if not raw:
+        return None
+    def frac(key: str) -> float:
+        return _fraction(float(_require(raw, key, "energyplus.variable_speed")), f"energyplus.variable_speed.{key}",
+                         low_inclusive=key != "min_flow_fraction")
+    return VariableSpeed(min_flow_fraction=frac("min_flow_fraction"),
+                         pump_control_head_fraction=frac("pump_control_head_fraction"),
+                         fan_control_pressure_fraction=frac("fan_control_pressure_fraction"))
+
+
+def _efficiency_points(raw: object, name: str) -> tuple[tuple[float, float], ...]:
+    """{load percent: efficiency}, e.g. {25: 0.93, 50: 0.94, 75: 0.945, 100: 0.945}."""
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError(f"{name} must be a mapping of load percent to efficiency, e.g. {{25: 0.93, 100: 0.945}}")
+    points = []
+    for pct, eff in raw.items():
+        load = float(pct) / 100
+        if not 0.0 < load <= 1.0:
+            raise ValueError(f"{name}: load percent must be in (0, 100], got {pct}")
+        points.append((load, _fraction(float(eff), f"{name}[{pct}]")))
+    return tuple(sorted(points))
+
+
+def _load_electrical(raw: dict | None) -> ElectricalLosses | None:
+    if not raw:
+        return None
+    return ElectricalLosses(
+        ups=_efficiency_points(_require(raw, "ups_efficiency", "electrical"), "electrical.ups_efficiency"),
+        distribution=_efficiency_points(_require(raw, "distribution_efficiency", "electrical"),
+                                        "electrical.distribution_efficiency"),
     )
 
 

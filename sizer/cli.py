@@ -26,6 +26,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     sys.stdout.write(format_report(result))
+    if project.load_profile is not None:
+        lp = project.load_profile
+        print(f"\nIT load profile: {lp.source}\n  Hourly fraction of nameplate: mean {lp.mean:.3f}, "
+              f"min {min(lp.fractions):.3f}, max {max(lp.fractions):.3f}. Equipment above is sized at nameplate.")
 
     if args.energyplus:
         from .eplus import format_results, simulate

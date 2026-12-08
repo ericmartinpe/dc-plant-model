@@ -13,6 +13,8 @@ dependencies = ["PyYAML>=6.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
+# Optional: generate IT load profiles (sizer/load_profile.py). Not on PyPI; installs from GitHub.
+profiles = ["shape_maker @ git+https://github.com/LBNL-DataCenter-CoE/shape_maker"]
 
 [tool.setuptools]
 packages = ["sizer", "sizer.eplus"]

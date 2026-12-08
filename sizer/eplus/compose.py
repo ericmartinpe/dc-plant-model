@@ -13,13 +13,17 @@ Model (plant only, no zones):
       No supply-side or condenser-loop bypasses, and continuous pumps: water always passes through
       the HX, chiller and dry cooler, so each sees its real inlet temperature. With bypasses, the
       on/off HX and the idle chiller saw zero flow and the plant iteration oscillated.
-      demand branch: LoadProfile:Plant carrying the constant heat load
+      demand branch: LoadProfile:Plant carrying the hourly heat load (see loads.py)
   - Each economizer HX rejects to its own CondenserLoop served by a FluidCooler:SingleSpeed
     (dry, crossflow; I/O Reference 1.25.10).
-  - IT power, CRAH fans and CDU (TCS) pumps are constant Exterior:FuelEquipment so they appear on
-    the facility electric meter. Fan and pump heat is added to the plant load it ends up in.
+  - IT power, CRAH fans, CDU (TCS) pumps and UPS and distribution losses are Exterior:FuelEquipment with
+    hourly schedules (loads.py), so they appear on the facility electric meter. Fan, pump and electrical
+    loss heat is added to the plant load it ends up in.
+  - Equipment is sized at 100% IT, including the design electrical losses. With
+    energyplus.variable_speed, plant loop flow follows the plant load and the plant pumps use the same
+    part-load power law as the CRAH fans and CDU pumps.
 
-Limitations are listed in the README. The main ones: constant 100% IT load; no zone air model;
+Limitations are listed in the README. The main ones: no zone air model;
 chiller curves are clamped to their data range (leaving water 4.4-10 C, condenser air 29.4-46.1 C).
 """
 from __future__ import annotations
@@ -32,6 +36,7 @@ from pathlib import Path
 from ..config import Project
 from ..constants import CP_WATER_KJ_KGK, RHO_WATER_KG_M3
 from ..sizing import SizingResult
+from .loads import HourlyLoads, hourly_loads
 
 ENERGYPLUS_VERSION = "25.2"
 CHILLER_DATA = Path(__file__).parent.parent / "data" / "chiller_aircooled_carrier_30xa500.json"
@@ -40,9 +45,10 @@ CHILLER_DATA = Path(__file__).parent.parent / "data" / "chiller_aircooled_carrie
 @dataclass(frozen=True)
 class PlantSpec:
     key: str  # short id used in object names, e.g. "Liquid"
-    load_w: float  # heat the plant must remove, including fan/pump heat
+    load_w: float  # design heat the plant must remove (100% IT), including fan/pump heat
     supply_c: float  # plant loop supply setpoint
     delta_t_k: float  # plant loop design temperature rise
+    hourly_w: tuple[float, ...] = ()  # hourly heat load, W; load_w is its design (100% IT) value
 
 
 @dataclass(frozen=True)
@@ -52,10 +58,9 @@ class Parasitics:
 
 
 def parasitics(project: Project, result: SizingResult) -> Parasitics:
-    ep = _require_ep(project)
-    fan_w = result.air_flow_m3s * ep.fan_pressure_pa / ep.fan_efficiency  # W = m3/s * Pa / eff
-    pump_w = result.liquid_flow_m3s * ep.cdu_pump_head_kpa * 1000 / ep.pump_efficiency
-    return Parasitics(crah_fan_w=fan_w, cdu_pump_w=pump_w)
+    """Design (100% IT) CRAH fan and CDU pump power, W."""
+    h = hourly_loads(project, result)
+    return Parasitics(crah_fan_w=h.crah_fan_design_w, cdu_pump_w=h.cdu_pump_design_w)
 
 
 def plant_specs(project: Project, result: SizingResult) -> list[PlantSpec]:
@@ -63,17 +68,36 @@ def plant_specs(project: Project, result: SizingResult) -> list[PlantSpec]:
     hr = project.heat_rejection
     if hr is None:
         raise ValueError("the EnergyPlus model needs a heat_rejection section")
-    par = parasitics(project, result)
-    liquid_w = result.liquid_kw * 1000 + par.cdu_pump_w
-    air_w = result.air_kw * 1000 + par.crah_fan_w
+    h = hourly_loads(project, result)
+    liquid = h.liquid_heat_w(result.liquid_kw * 1000)
+    air = h.air_heat_w(result.air_kw * 1000)
+    # Design load: the 100% IT value. Hourly loads never exceed it (fractions <= 1, flows <= design).
+    liquid_d = result.liquid_kw * 1000 + h.cdu_pump_design_w
+    air_d = result.air_kw * 1000 + h.crah_fan_design_w + h.loss_design_w
+
+    def spec(key, design, hourly, supply, dt):
+        return PlantSpec(key, design, supply, dt, tuple(hourly))
+
     if project.air.chw_supply_c is None:
-        return [PlantSpec("Facility", liquid_w + air_w, hr.facility_supply_c, project.liquid_loop.delta_t_k)]
+        return [spec("Facility", liquid_d + air_d, [a + b for a, b in zip(liquid, air)], hr.facility_supply_c,
+                     project.liquid_loop.delta_t_k)]
     specs = []
     if result.liquid_kw > 0:
-        specs.append(PlantSpec("Liquid", liquid_w, hr.facility_supply_c, project.liquid_loop.delta_t_k))
+        specs.append(spec("Liquid", liquid_d, liquid, hr.facility_supply_c, project.liquid_loop.delta_t_k))
     if result.air_kw > 0:
-        specs.append(PlantSpec("Air", air_w, project.air.chw_supply_c, ep.chw_delta_t_k))
+        specs.append(spec("Air", air_d, air, project.air.chw_supply_c, ep.chw_delta_t_k))
+    elif h.loss_design_w > 0:
+        raise ValueError("electrical loss heat goes to the air side, but this project has no air plant "
+                         "(liquid_capture is 1 and air.chw_supply_c is set); omit chw_supply_c to use one plant")
     return specs
+
+
+def plant_flow_fraction(project: Project, spec: PlantSpec) -> list[float]:
+    """Hourly plant loop flow fraction: follows the load at design delta-T with variable speed, else 1."""
+    vs = _require_ep(project).variable_speed
+    if vs is None:
+        return [1.0] * 8760
+    return [min(max(w / spec.load_w, vs.min_flow_fraction), 1.0) for w in spec.hourly_w]
 
 
 def economizer_schedule(project: Project, spec: PlantSpec) -> list[int]:
@@ -90,8 +114,40 @@ def economizer_schedule(project: Project, spec: PlantSpec) -> list[int]:
 
 def schedule_files(project: Project, result: SizingResult) -> dict[str, str]:
     """CSV files the model reads with Schedule:File, keyed by file name."""
-    return {f"economizer_{s.key.lower()}.csv": "".join(f"{v}\n" for v in economizer_schedule(project, s))
-            for s in plant_specs(project, result)}
+    files = {}
+    for s in plant_specs(project, result):
+        k = s.key.lower()
+        files[f"economizer_{k}.csv"] = "".join(f"{v}\n" for v in economizer_schedule(project, s))
+        # LoadProfile:Plant sign convention (I/O Reference 1.38.1.1.4): negative = cooling load.
+        files[f"load_{k}.csv"] = "".join(f"{-w:.1f}\n" for w in s.hourly_w)
+        if _require_ep(project).variable_speed is not None:
+            files[f"flow_{k}.csv"] = _csv(plant_flow_fraction(project, s))
+    for name, design, hourly in _exterior_loads(project, result, hourly_loads(project, result)):
+        files[_slug(name) + ".csv"] = _csv([w / design for w in hourly])
+    return files
+
+
+def _exterior_loads(project: Project, result: SizingResult, h: HourlyLoads) -> list[tuple[str, float, tuple]]:
+    """(name, design W, hourly W) for each Exterior:FuelEquipment load with nonzero design power."""
+    loads = [("IT Equipment", h.it_w, tuple(h.it_w * f for f in h.it_fraction)),
+             ("CRAH Fans", h.crah_fan_design_w, h.crah_fan_w),
+             ("CDU Pumps", h.cdu_pump_design_w, h.cdu_pump_w),
+             ("UPS Losses", max(h.ups_loss_w) if project.electrical else 0.0, h.ups_loss_w),
+             ("Distribution Losses", max(h.dist_loss_w) if project.electrical else 0.0, h.dist_loss_w)]
+    return [(n, d, w) for n, d, w in loads if d > 0]
+
+
+# End-use subcategory of each exterior load: its meter is "<subcategory>:ExteriorEquipment:Electricity".
+SUBCATEGORY = {"IT Equipment": "IT", "CRAH Fans": "CRAH Fans", "CDU Pumps": "CDU Pumps",
+               "UPS Losses": "UPS Losses", "Distribution Losses": "Distribution Losses"}
+
+
+def _slug(name: str) -> str:
+    return name.lower().replace(" ", "_")
+
+
+def _csv(values) -> str:
+    return "".join(f"{v:.6f}\n" for v in values)
 
 
 def build_model(project: Project, result: SizingResult, schedule_dir: Path) -> dict:
@@ -117,13 +173,10 @@ def build_model(project: Project, result: SizingResult, schedule_dir: Path) -> d
     _add(m, "ScheduleTypeLimits", "Any Number")
     _add(m, "Schedule:Constant", "Always On", schedule_type_limits_name="Any Number", hourly_value=1)
 
-    # Electric loads that are not plant equipment.
-    par = parasitics(project, result)
-    _exterior(m, "IT Equipment", result.it_kw * 1000, "IT")
-    if par.crah_fan_w > 0:
-        _exterior(m, "CRAH Fans", par.crah_fan_w, "CRAH Fans")
-    if par.cdu_pump_w > 0:
-        _exterior(m, "CDU Pumps", par.cdu_pump_w, "CDU Pumps")
+    # Electric loads that are not plant equipment: design power x hourly fraction schedule.
+    for name, design_w, _ in _exterior_loads(project, result, hourly_loads(project, result)):
+        _schedule_file(m, f"{name} Fraction", schedule_dir / f"{_slug(name)}.csv")
+        _exterior(m, name, design_w, SUBCATEGORY[name], f"{name} Fraction")
 
     chiller = json.loads(CHILLER_DATA.read_text(encoding="utf-8"))
     for role, curve in chiller["curves"].items():
@@ -133,14 +186,14 @@ def build_model(project: Project, result: SizingResult, schedule_dir: Path) -> d
     assert hr is not None  # checked in plant_specs
     outdoor_nodes = []
     for spec in plant_specs(project, result):
-        csv_path = schedule_dir / f"economizer_{spec.key.lower()}.csv"
-        _add(m, "Schedule:File", f"{spec.key} Economizer Enable", schedule_type_limits_name="Any Number",
-             file_name=str(csv_path), column_number=1, rows_to_skip_at_top=0, number_of_hours_of_data=8760,
-             column_separator="Comma", interpolate_to_timestep="No", minutes_per_item=60)
+        _schedule_file(m, f"{spec.key} Economizer Enable", schedule_dir / f"economizer_{spec.key.lower()}.csv")
+        _schedule_file(m, f"{spec.key} Load", schedule_dir / f"load_{spec.key.lower()}.csv")
+        if ep.variable_speed is not None:
+            _schedule_file(m, f"{spec.key} Flow Fraction", schedule_dir / f"flow_{spec.key.lower()}.csv")
         outdoor_nodes.append(_add_plant(m, spec, project, chiller))
     _add(m, "OutdoorAir:NodeList", "Outdoor Air Nodes", nodes=[{"node_or_nodelist_name": n} for n in outdoor_nodes])
 
-    _outputs(m, [s.key for s in plant_specs(project, result)])
+    _outputs(m, [s.key for s in plant_specs(project, result)], electrical=project.electrical is not None)
     return m
 
 
@@ -165,13 +218,14 @@ def _add_plant(m: dict, spec: PlantSpec, project: Project, chiller: dict) -> str
     # Chiller sized so its curve-corrected capacity meets the load at the hotter of the design dry-bulb
     # and the hottest hour in the EPW. The 0.4% design value is exceeded ~35 h/yr by definition, and
     # with a constant load any shortfall accumulates in the loop, so size for every simulated hour.
+    # Sized at the design (100% IT) load even with a load profile: nameplate is the peak.
     sizing_db = max(project.site.design_db_c, max(weather.dry_bulb_c))
     capft = chiller["curves"]["capft"]["fields"]
     cap_frac = _biquad(capft, spec.supply_c, sizing_db)
     ref_cap = spec.load_w / cap_frac
 
-    # LoadProfile:Plant sign convention (I/O Reference 1.38.1.1.4): negative = cooling load (heat into the loop).
-    _add(m, "Schedule:Constant", f"{k} Load", schedule_type_limits_name="Any Number", hourly_value=-spec.load_w)
+    # "{k} Load" (negative = cooling load) and "{k} Flow Fraction" are Schedule:Files added in build_model.
+    vs = ep.variable_speed
     _add(m, "Schedule:Constant", f"{k} Supply Setpoint", schedule_type_limits_name="Any Number",
          hourly_value=spec.supply_c)
     _add(m, "Schedule:Constant", f"{k} Condenser Setpoint", schedule_type_limits_name="Any Number",
@@ -184,7 +238,7 @@ def _add_plant(m: dict, spec: PlantSpec, project: Project, chiller: dict) -> str
          fluid_type="Water", plant_equipment_operation_scheme_name=n("Operation"),
          loop_temperature_setpoint_node_name=n("Supply Outlet Node"),
          maximum_loop_temperature=80, minimum_loop_temperature=2,
-         maximum_loop_flow_rate=flow, minimum_loop_flow_rate=0,
+         maximum_loop_flow_rate=flow, minimum_loop_flow_rate=vs.min_flow_fraction * flow if vs else 0,
          plant_side_inlet_node_name=n("Supply Inlet Node"), plant_side_outlet_node_name=n("Supply Outlet Node"),
          plant_side_branch_list_name=n("Supply Branches"), plant_side_connector_list_name=n("Supply Connectors"),
          demand_side_inlet_node_name=n("Demand Inlet Node"), demand_side_outlet_node_name=n("Demand Outlet Node"),
@@ -197,9 +251,19 @@ def _add_plant(m: dict, spec: PlantSpec, project: Project, chiller: dict) -> str
     _add(m, "SetpointManager:Scheduled", n("Chiller Setpoint Manager"), control_variable="Temperature",
          schedule_name=f"{k} Supply Setpoint", setpoint_node_or_nodelist_name=f"{k} Chiller Outlet Node")
 
+    # Part-load power fraction = C1 + C2 PLR + C3 PLR^2 + C4 PLR^3. Variable speed: c PLR + (1 - c) PLR^3,
+    # the same law as loads.power_fraction. Constant flow: EnergyPlus default (linear), flow stays at design.
+    pump_curve = {}
+    if vs is not None:
+        c = vs.pump_control_head_fraction
+        pump_curve = dict(coefficient_1_of_the_part_load_performance_curve=0,
+                          coefficient_2_of_the_part_load_performance_curve=c,
+                          coefficient_3_of_the_part_load_performance_curve=0,
+                          coefficient_4_of_the_part_load_performance_curve=1 - c,
+                          design_minimum_flow_rate_fraction=vs.min_flow_fraction)
     _add(m, "Pump:VariableSpeed", n("Pump"), inlet_node_name=n("Supply Inlet Node"),
          outlet_node_name=n("Pump Outlet Node"), design_maximum_flow_rate=flow,
-         design_pump_head=ep.plant_pump_head_kpa * 1000, design_power_consumption="Autosize",
+         design_pump_head=ep.plant_pump_head_kpa * 1000, design_power_consumption="Autosize", **pump_curve,
          # Continuous: the IT load is 24/7, and an intermittent pump can stall the loop at zero flow.
          pump_control_type="Continuous", end_use_subcategory=f"{k} Plant Pumps")
     hx = f"{k} Economizer HX"
@@ -247,7 +311,8 @@ def _add_plant(m: dict, spec: PlantSpec, project: Project, chiller: dict) -> str
 
     load = f"{k} Heat Load"
     _add(m, "LoadProfile:Plant", load, inlet_node_name=f"{load} Inlet Node", outlet_node_name=f"{load} Outlet Node",
-         load_schedule_name=f"{k} Load", peak_flow_rate=flow, flow_rate_fraction_schedule_name="Always On")
+         load_schedule_name=f"{k} Load", peak_flow_rate=flow,
+         flow_rate_fraction_schedule_name=f"{k} Flow Fraction" if vs else "Always On")
     _branch(m, n("Demand Inlet Branch"), [("Pipe:Adiabatic", n("Demand Inlet Pipe"),
                                            n("Demand Inlet Node"), n("Demand Splitter Inlet Node"))])
     _branch(m, n("Load Branch"), [("LoadProfile:Plant", load, f"{load} Inlet Node", f"{load} Outlet Node")])
@@ -330,9 +395,12 @@ def _add_plant(m: dict, spec: PlantSpec, project: Project, chiller: dict) -> str
     return f"{ch} Condenser Inlet Node"
 
 
-def _outputs(m: dict, keys: list[str]) -> None:
-    for meter in ["Electricity:Facility", "ExteriorEquipment:Electricity", "IT:ExteriorEquipment:Electricity",
-                  "Cooling:Electricity", "Pumps:Electricity", "HeatRejection:Electricity"]:
+def _outputs(m: dict, keys: list[str], electrical: bool = False) -> None:
+    meters = ["Electricity:Facility", "ExteriorEquipment:Electricity", "IT:ExteriorEquipment:Electricity",
+              "Cooling:Electricity", "Pumps:Electricity", "HeatRejection:Electricity"]
+    if electrical:
+        meters += ["UPS Losses:ExteriorEquipment:Electricity", "Distribution Losses:ExteriorEquipment:Electricity"]
+    for meter in meters:
         _add(m, "Output:Meter", meter, key_name=meter, reporting_frequency="Hourly")
     variables = [("*", "Site Outdoor Air Drybulb Temperature")]
     for k in keys:
@@ -356,9 +424,16 @@ def _add(m: dict, obj_type: str, name: str, **fields) -> None:
     bucket[name] = fields
 
 
-def _exterior(m: dict, name: str, watts: float, subcategory: str) -> None:
-    _add(m, "Exterior:FuelEquipment", name, fuel_use_type="Electricity", schedule_name="Always On",
+def _exterior(m: dict, name: str, watts: float, subcategory: str, schedule: str = "Always On") -> None:
+    _add(m, "Exterior:FuelEquipment", name, fuel_use_type="Electricity", schedule_name=schedule,
          design_level=watts, end_use_subcategory=subcategory)
+
+
+def _schedule_file(m: dict, name: str, csv_path: Path) -> None:
+    """Hourly Schedule:File, one value per line, no header. Held constant within the hour."""
+    _add(m, "Schedule:File", name, schedule_type_limits_name="Any Number",
+         file_name=str(csv_path), column_number=1, rows_to_skip_at_top=0, number_of_hours_of_data=8760,
+         column_separator="Comma", interpolate_to_timestep="No", minutes_per_item=60)
 
 
 def _branch(m: dict, name: str, components: list[tuple[str, str, str, str]]) -> None:

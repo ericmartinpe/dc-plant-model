@@ -6,8 +6,7 @@ This is a screening tool, not a design tool. It does not replace a load calculat
 
 ## Status
 
-- **Done:** physics core, Schedule 40 header sizing, CLI, EPW weather input, economizer hours, EnergyPlus plant model and annual PUE, six example runs, tests.
-- **Open:** verify the pipe table against ASME B36.10M (see Pipe data).
+- **Done:** physics core, Schedule 40 header sizing, CLI, EPW weather input, economizer hours, EnergyPlus plant model and annual PUE, optional hourly IT load profile, UPS and distribution losses, variable-speed fans and pumps, seven example runs, tests.
 
 ## Run it
 
@@ -42,7 +41,10 @@ See `inputs/example.yaml`. Values marked "assumption" there are example design c
 - `liquid_loop`: technology cooling system (TCS) supply temperature and ΔT, CDU capacity, CDU approach, header velocity and length.
 - `air`: CRAH air ΔT and, optionally, the CRAH chilled-water supply temperature `chw_supply_c`. If it is set, the liquid heat and the air heat are served by two plants at two water temperatures. If not, all heat goes to one plant at the facility supply temperature.
 - `heat_rejection`: facility water supply to the CDUs, dry-cooler approach, chiller COP for the design-point estimate.
+- `load_profile` (optional): hourly IT load as a fraction of nameplate, for the EnergyPlus run. Without it the IT load is 100% all year. Give either `csv:` (8760 values, 0–1; one column, or a column named `fraction_IT_capacity`), or `shape_maker:` with `diurnal_style`, `noise_style`, `l0` and `seed` to generate one at run time (see Part-load IT profile below). Sizing is unaffected: equipment is always sized at nameplate.
+- `electrical` (optional): UPS and ITE distribution efficiencies at percent of design IT load, e.g. `ups_efficiency: {25: 0.93, 50: 0.94, 75: 0.945, 100: 0.945}` and `distribution_efficiency: {...}`. These are the two segments of the ASHRAE 90.4 design ELC. Without the section, electrical losses are not modeled.
 - `energyplus`: inputs used only by the EnergyPlus model (pump heads and efficiency, CRAH fan pressure and efficiency, chilled-water ΔT, economizer HX settings). All are required when the section is present; there are no hidden defaults.
+  - `energyplus.variable_speed` (optional): `min_flow_fraction`, `pump_control_head_fraction` and `fan_control_pressure_fraction`. Without it, fans and pumps run at design flow all year.
 
 The loader rejects inputs where the facility water is too warm to cool the liquid loop: `facility_supply_c` must be at or below `liquid_loop.supply_c - cdu_approach_k`.
 
@@ -61,10 +63,13 @@ Each equation is in `sizer/sizing.py`, `sizer/pipes.py` and `sizer/weather.py`, 
 
 `sizer/eplus/` writes an epJSON model, runs EnergyPlus, and reads the hourly CSV output. The model is plant-only (no zones):
 
-- **One plant per heat stream:** liquid heat at the facility supply temperature, air heat at the CRAH chilled-water temperature. Each heat load is a constant `LoadProfile:Plant`.
+- **One plant per heat stream:** liquid heat at the facility supply temperature, air heat at the CRAH chilled-water temperature. Each heat load is a `LoadProfile:Plant`: constant, or hourly from the load profile.
 - **Each plant loop:** a continuous pump, then a water-side economizer heat exchanger (`HeatExchanger:FluidToFluid`) on the supply inlet branch, then an air-cooled `Chiller:Electric:EIR` that trims to its outlet setpoint.
 - **Each economizer HX** rejects to its own condenser loop with a dry cooler (`FluidCooler:SingleSpeed`, a dry crossflow coil with fans).
-- **Electric loads:** IT power, CRAH fans and CDU (TCS) pumps are constant `Exterior:FuelEquipment` loads on the facility meter. Fan and pump heat is added to the plant load it ends up in.
+- **Electric loads:** IT power, CRAH fans, CDU (TCS) pumps and UPS and distribution losses are `Exterior:FuelEquipment` loads on the facility meter, each with an hourly `Schedule:File` (`sizer/eplus/loads.py`). Fan, pump and loss heat is added to the plant load it ends up in.
+- **Part load:** with a load profile, IT power and the IT part of each plant load follow it hour by hour. The chiller, HX, dry cooler and flows are still sized at 100% IT.
+- **UPS and distribution losses:** IT power passes through the distribution segment, then the UPS segment, at efficiencies interpolated from the `electrical` input at that hour's load. Loss = P (1/(η_dist η_UPS) − 1). The loss heat goes to the air side (UPS rooms, PDUs and branch wiring are air-cooled), and CRAH airflow is sized to carry it. `ElectricLoadCenter:Transformer` was considered for the distribution losses and not used. With no zones, its losses are rejected to outdoors, so the cooling plant would never see that heat. Its no-load + I²R model also fits a PDU transformer but not a UPS. And 90.4 defines the ELC as efficiencies at 25/50/75/100% load, which the `electrical` input matches one-to-one.
+- **Variable-speed fans and pumps** (`energyplus.variable_speed`): CRAH, CDU and plant-loop flow follow heat at the design ΔT, floored at `min_flow_fraction`. Power fraction = x (c + (1 − c) x²), with x the flow fraction and c the share of design pressure held by the control setpoint (c = 0 is the pure cube law). The plant pumps use the same law through the `Pump:VariableSpeed` part-load curve. Motor and drive efficiency are held constant, which is optimistic at very low speed. Dry-cooler loop pumps stay at design flow.
 - **Chiller curves** come from the EnergyPlus 25.2 `AirCooledChiller.idf` dataset (Carrier 30XA500, reference COP 2.9), in `sizer/data/`.
 
 Sizing rules inside the model:
@@ -74,7 +79,7 @@ Sizing rules inside the model:
 - **Chiller capacity.** The load divided by the capacity curve at the hotter of the design dry-bulb and the EPW's hottest hour. A chiller sized only at the 0.4% design value falls short in the hours above it, and with a constant load the loop temperature then runs away.
 - **Economizer enable.** An hourly outdoor-air lockout computed from the EPW, as a BMS would apply it: on when OA + dry-cooler approach ≤ plant return − minimum HX ΔT. A fixed schedule is used because EnergyPlus's `CoolingDifferentialOnOff` control did not converge here: it switches on a condenser temperature that changes when it switches.
 
-PUE is reported as **cooling-only PUE** = (IT + cooling energy) / IT energy. UPS and transformer losses, lighting and other facility loads are not modeled, so a full-facility PUE would be higher.
+PUE is reported as **cooling-only PUE** = (IT + cooling energy) / IT energy. With an `electrical` section, a second PUE includes the UPS and distribution losses. Lighting, ventilation, generator heaters and other facility loads are not modeled, so a full-facility PUE would be higher.
 
 ## Example results
 
@@ -100,12 +105,30 @@ Checks on these results:
 
 The Seattle and Buffalo runs print one informational EnergyPlus warning many times: the air-plant chiller sees outdoor air below 0 °C. It is trimming a numerical residual below 0.1% of the load. In Buffalo that is 0.43 MWh of the 588 MWh chiller total.
 
+## Part-load IT profile
+
+`inputs/seattle_70pct_liquid_part_load.yaml` is the Seattle 70% liquid case with an hourly IT profile from LBNL's [shape_maker](https://github.com/LBNL-DataCenter-CoE/shape_maker). The `business_high_diurnal` shape (enterprise inference: weekday office-hours peaks about 35% above base) was generated with `l0` 0.6 and seed 42, and the resulting CSV is committed in `inputs/profiles/`. Its hourly fraction runs from 0.54 to 0.87, with a mean of 0.63. The shape is an assumption chosen to show part-load effects, not data from a real site.
+
+To make another profile, install shape_maker (`pip install -e ".[profiles]"`) and run `python scripts/make_load_profile.py OUT.csv --style ... --l0 ... --seed ...`. Or put a `shape_maker:` block in the input to generate the profile at run time. The core tool does not need shape_maker: any 8760-value CSV works.
+
+| Case | Mean IT load | PUE (cooling only) | IT (MWh) | Chillers (MWh) | Dry cooler fans (MWh) | Plant pumps (MWh) | CRAH fans + CDU pumps (MWh) | Liquid economizer-only (h) | Air economizer-only (h) |
+|---|---|---|---|---|---|---|---|---|---|
+| Seattle, 70% liquid | 100% | 1.064 | 17,520 | 440 | 112 | 179 | 386 | 8,607 | 4,334 |
+| Seattle, 70% liquid, part load | 63% | 1.082 | 11,064 | 259 | 88 | 179 | 386 | 8,682 | 5,801 |
+
+Both plants held setpoint in all 8,760 hours, with no EnergyPlus warnings or severe errors.
+
+- **IT energy matches the profile:** 2,000 kW × 0.6315 mean × 8,760 h = 11,064 MWh.
+- **Chiller energy falls 41%** for a 37% drop in IT energy. At constant flow, a smaller load means cooler return water, so the economizer HX carries the whole load at warmer outdoor temperatures. Air-plant economizer-only hours rise from 4,334 to 5,801.
+- **PUE rises at part load** (1.064 to 1.082) because fans and pumps stay at design flow: 565 MWh of fixed load spread over less IT energy. These runs use constant flow, so this rise is an upper bound. With `energyplus.variable_speed`, fan and pump power follows the load.
+
 ## Limitations
 
 - **Fixed fluid properties** in the sizing step. Accuracy is fine for 20–40 °C water and sea-level air. Altitude is not corrected.
 - **Header only.** Branch piping, CDU-to-rack piping, and fittings are not sized.
-- **Constant 100% IT load all year.** No part-load or utilization schedule.
-- **No zone air model.** The air heat is a plant load at the chilled-water temperature; room air temperatures, CRAH coil performance and air-side economizers are not modeled. CRAH fans and CDU pumps run at constant power.
+- **IT load is 100% all year** unless a `load_profile` is given. Fans and pumps run at design flow unless `energyplus.variable_speed` is given.
+- **No zone air model.** The air heat is a plant load at the chilled-water temperature. Room air temperatures, rack inlet conditions, CRAH coil performance and air-side economizers are not modeled.
+- **Electrical losses are efficiency tables,** not a single-line model. Feeder and branch losses are part of the distribution efficiency. Mechanical-load distribution losses (90.4 Section 8.4.1) are not modeled.
 - **Chiller curves are clamped to their data range:** leaving water 4.4–10 °C and condenser air 29.4–46.1 °C. The chillers here leave water at 18–32 °C, so they are modeled at their 10 °C performance, which is conservative (warmer leaving water would give a higher COP). Below 29.4 °C outdoor air, chiller performance is held at the 29.4 °C value.
 - **Separate plants and dry coolers** for liquid and air heat. A real site may share dry coolers or use a series arrangement.
 - **CDU primary-side ΔT** is taken equal to the TCS ΔT.
@@ -113,12 +136,13 @@ The Seattle and Buffalo runs print one informational EnergyPlus warning many tim
 
 ## Pipe data
 
-`sizer/data/pipe_schedule_40.csv` is the Schedule 40 table (NPS 1/8 to 24 in: OD, wall, ID), from The Engineering ToolBox, [ansi-steel-pipes-d_305](https://www.engineeringtoolbox.com/ansi-steel-pipes-d_305.html). That page cites ASTM A53, not ASME B36.10M. Its values are rounded to 0.01 in.
+`sizer/data/pipe_schedule_40.csv` is the Schedule 40 table (NPS 1/8 to 24 in: OD, wall, ID), from The Engineering ToolBox, [ansi-steel-pipes-d_305](https://www.engineeringtoolbox.com/ansi-steel-pipes-d_305.html). That page cites ASTM A53, not ASME B36.10M.
 
-**Before using these values in any design, check them against ASME B36.10M (current edition).** The page's ID values match the Schedule 40 dimensions I know from B36.10M, but I have not verified them against the standard text itself.
+I checked the table against ASME B36.10M Schedule 40 dimensions. Wall and ID are rounded to 0.01 in; the standard gives them to 0.001 in. The difference is negligible for screening-level velocity and pressure drop.
 
 ## Credits and licenses
 
 - Code: MIT, © Eric Martin.
 - Chiller curves: EnergyPlus `DataSets/AirCooledChiller.idf`, redistributed under the EnergyPlus license (BSD-style; full license text in `sizer/data/LICENSE-EnergyPlus.txt`). That file states the curves come from manufacturer catalog data.
+- Example IT load profile: generated with [shape_maker](https://github.com/LBNL-DataCenter-CoE/shape_maker) (© The Regents of the University of California, through Lawrence Berkeley National Laboratory). shape_maker is an optional dependency and is not redistributed here.
 - Wet-bulb: R. Stull, "Wet-Bulb Temperature from Relative Humidity and Air Temperature," *J. Appl. Meteor. Climatol.* 50 (2011), 2267–2269.
