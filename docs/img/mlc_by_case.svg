@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 326" width="640" height="326" role="img" aria-labelledby="t d">
+  <title id="t">Annualized MLC by case</title>
+  <desc id="d">Annualized mechanical load component from EnergyPlus, with variable-speed fans and pumps and UPS and distribution losses at the 90.4 Table 8.6 maximum: Seattle 70% liquid capture 0.071; Seattle air only 0.151; Buffalo 70% liquid capture 0.082; Buffalo air only 0.179; Phoenix 70% liquid capture 0.201; Phoenix air only 0.348.</desc>
+  <style>
+    .surface { fill: #ffffff; }
+    .ink { fill: #191919; }
+    .ink2 { fill: #666666; }
+    .grid { stroke: #e6e6e6; stroke-width: 1; }
+    .axis { stroke: #b3b3b3; stroke-width: 1; }
+    .limit { stroke: #191919; stroke-width: 1.5; stroke-dasharray: 4 3; }
+    .liquid { fill: #257de0; }
+    .air { fill: #f47230; }
+    .dot { stroke: #ffffff; stroke-width: 2; }
+    text { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; }
+    .title { font-size: 16px; font-weight: 600; }
+    .group { font-size: 14px; font-weight: 600; }
+    @media (prefers-color-scheme: dark) {
+      .surface { fill: #191919; }
+      .ink { fill: #efefef; }
+      .ink2 { fill: #9c9c9c; }
+      .grid { stroke: #333333; }
+      .axis { stroke: #555555; }
+      .limit { stroke: #efefef; }
+      .liquid { fill: #338ced; }
+      .air { fill: #e76624; }
+      .dot { stroke: #191919; }
+    }
+  </style>
+  <rect class="surface" width="640" height="326"/>
+  <text class="ink title" x="20" y="28">Annualized MLC (90.4 Eq. 6.5), variable speed + UPS and distribution losses</text>
+  <rect class="liquid" x="90" y="47" width="10" height="10" rx="2"/>
+  <text class="ink" x="106" y="56">70% liquid capture</text>
+  <rect class="air" x="250" y="47" width="10" height="10" rx="2"/>
+  <text class="ink" x="266" y="56">Air only</text>
+  <line class="axis" x1="90.0" y1="80" x2="90.0" y2="270"/>
+  <text class="ink2" x="90.0" y="288" text-anchor="middle">0.00</text>
+  <line class="grid" x1="212.5" y1="80" x2="212.5" y2="270"/>
+  <text class="ink2" x="212.5" y="288" text-anchor="middle">0.10</text>
+  <line class="grid" x1="335.0" y1="80" x2="335.0" y2="270"/>
+  <text class="ink2" x="335.0" y="288" text-anchor="middle">0.20</text>
+  <line class="grid" x1="457.5" y1="80" x2="457.5" y2="270"/>
+  <text class="ink2" x="457.5" y="288" text-anchor="middle">0.30</text>
+  <line class="grid" x1="580.0" y1="80" x2="580.0" y2="270"/>
+  <text class="ink2" x="580.0" y="288" text-anchor="middle">0.40</text>
+  <text class="ink2" x="335.0" y="310" text-anchor="middle">MLC (annual cooling energy / IT energy, averaged over 25/50/75/100% load)</text>
+  <text class="ink group" x="80" y="111.0" text-anchor="end">Seattle</text>
+  <path class="liquid" d="M90.0 86.0 H172.6 A4 4 0 0 1 176.6 90.0 V100.0 A4 4 0 0 1 172.6 104.0 H90.0 Z"><title>Seattle, 70% liquid capture: MLC 0.071</title></path>
+  <text class="ink" x="182.6" y="99.0">0.071</text>
+  <path class="air" d="M90.0 108.0 H270.6 A4 4 0 0 1 274.6 112.0 V122.0 A4 4 0 0 1 270.6 126.0 H90.0 Z"><title>Seattle, air only: MLC 0.151</title></path>
+  <text class="ink" x="280.6" y="121.0">0.151</text>
+  <text class="ink group" x="80" y="181.0" text-anchor="end">Buffalo</text>
+  <path class="liquid" d="M90.0 156.0 H186.1 A4 4 0 0 1 190.1 160.0 V170.0 A4 4 0 0 1 186.1 174.0 H90.0 Z"><title>Buffalo, 70% liquid capture: MLC 0.082</title></path>
+  <text class="ink" x="196.1" y="169.0">0.082</text>
+  <path class="air" d="M90.0 178.0 H305.4 A4 4 0 0 1 309.4 182.0 V192.0 A4 4 0 0 1 305.4 196.0 H90.0 Z"><title>Buffalo, air only: MLC 0.179</title></path>
+  <text class="ink" x="315.4" y="191.0">0.179</text>
+  <text class="ink group" x="80" y="251.0" text-anchor="end">Phoenix</text>
+  <path class="liquid" d="M90.0 226.0 H332.2 A4 4 0 0 1 336.2 230.0 V240.0 A4 4 0 0 1 332.2 244.0 H90.0 Z"><title>Phoenix, 70% liquid capture: MLC 0.201</title></path>
+  <text class="ink" x="342.2" y="239.0">0.201</text>
+  <path class="air" d="M90.0 248.0 H511.8 A4 4 0 0 1 515.8 252.0 V262.0 A4 4 0 0 1 511.8 266.0 H90.0 Z"><title>Phoenix, air only: MLC 0.348</title></path>
+  <text class="ink" x="521.8" y="261.0">0.348</text>
+</svg>

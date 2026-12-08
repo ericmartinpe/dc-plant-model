@@ -19,6 +19,7 @@ python -m sizer inputs/example.yaml --energyplus     # plus an annual EnergyPlus
 python scripts/run_examples.py                       # all example inputs, Markdown summary table
 python scripts/run_profile_sweep.py                  # 106 load-profile runs (needs the profiles extra)
 python scripts/annualized_mlc.py                     # 90.4 annualized MLC screening, 96 runs
+python scripts/plot_results.py                       # charts in docs/img from the two summaries
 pytest
 ```
 
@@ -133,6 +134,8 @@ Both plants held setpoint in all 8,760 hours, with no EnergyPlus warnings or sev
 
 All runs use constant-flow fans and pumps.
 
+![Cooling-only PUE vs mean IT load](docs/img/pue_vs_mean_load.svg)
+
 - **Mean IT load sets the PUE.** Within one case and `l0`, the five load shapes differ by at most 0.009 in PUE (Phoenix air only, `l0` 0.4).
 - **PUE rises as the load falls.** For example, Seattle air only goes from 1.161 at 100% load to about 1.26 at a 40% mean, because the fixed fan and pump power is spread over less IT energy.
 - **Noise level and random seed barely matter.** Each changes PUE by 0.002 or less.
@@ -150,7 +153,9 @@ All runs use constant-flow fans and pumps.
 | Phoenix, 70% liquid | 0.201 | 0.166 | 0.246 | 0.201 |
 | Phoenix, air only | 0.387 | 0.312 | 0.432 | 0.348 |
 
-`--reuse` reads finished runs instead of running them again. The script also writes `runs/mlc/summary.csv`.
+![Annualized MLC by case](docs/img/mlc_by_case.svg)
+
+The chart shows the "both" column. Add a city's process cooling limit from Table 6.5 with `python scripts/plot_results.py --limit seattle=X ...`. `--reuse` reads finished runs instead of running them again. The script also writes `runs/mlc/summary.csv`.
 
 All 96 runs held their plant setpoints in every hour with no severe errors. Two things this does not establish:
 - **Compliance.** This is not a 90.4 compliance calculation.
