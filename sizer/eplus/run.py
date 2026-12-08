@@ -26,10 +26,14 @@ def find_engine(engine: str | Path | None = None) -> Path:
 
 def run_energyplus(model_path: Path, epw_path: Path, out_dir: Path, engine: str | Path | None = None) -> Path:
     """Run a simulation with ReadVars (CSV output). Returns out_dir. Raises on a fatal error."""
-    exe = find_engine(engine)
+    exe = find_engine(engine).resolve()
+    out_dir = out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
-    cmd = [str(exe), "--weather", str(epw_path), "--output-directory", str(out_dir), "--readvars", str(model_path)]
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    cmd = [str(exe), "--weather", str(Path(epw_path).resolve()), "--output-directory", str(out_dir), "--readvars",
+           str(Path(model_path).resolve())]
+    # cwd=out_dir: ReadVars writes readvars.audit to the working directory, so parallel runs sharing one
+    # directory fail on Windows when they collide on that file.
+    proc = subprocess.run(cmd, capture_output=True, text=True, cwd=out_dir)
     err_file = out_dir / "eplusout.err"
     err_text = err_file.read_text(encoding="utf-8", errors="replace") if err_file.exists() else ""
     if proc.returncode != 0 or "EnergyPlus Terminated--Fatal Error" in err_text:
