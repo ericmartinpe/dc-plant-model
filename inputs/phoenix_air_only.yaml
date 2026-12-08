@@ -26,9 +26,9 @@ air:
 heat_rejection:
   facility_supply_c: 32.0  # facility water to CDUs; 32 C is the ASHRAE W32 class upper limit
   approach_k: 5.0          # assumption: dry cooler approach to ambient dry-bulb
-  chiller_cop: 6.0         # assumption: design-point estimate for the sizer only
+  chiller_cop: 6.0         # assumption: design-point estimate for the sizing step only
 
-energyplus:                # used only by the EnergyPlus model (python -m sizer ... --energyplus)
+energyplus:                # used only by the EnergyPlus model (python -m dcplant ... --energyplus)
   chw_delta_t_k: 6.0           # assumption
   plant_pump_head_kpa: 150     # assumption
   condenser_pump_head_kpa: 100 # assumption

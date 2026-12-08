@@ -1,4 +1,4 @@
-"""Command-line entry point: python -m sizer inputs/example.yaml"""
+"""Command-line entry point: python -m dcplant inputs/example.yaml"""
 from __future__ import annotations
 
 import argparse

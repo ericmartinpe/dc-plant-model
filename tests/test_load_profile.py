@@ -8,8 +8,8 @@ import importlib.util
 
 import pytest
 
-from sizer.eplus.compose import build_model, plant_specs, schedule_files
-from sizer.load_profile import read_profile_csv
+from dcplant.eplus.compose import build_model, plant_specs, schedule_files
+from dcplant.load_profile import read_profile_csv
 from test_eplus import _engine_available, make
 
 HALF = [0.5] * 4380 + [1.0] * 4380
@@ -106,7 +106,7 @@ def test_shape_maker_source_is_repeatable(tmp_path):
 
 @pytest.mark.skipif(not _engine_available(), reason="EnergyPlus 25.2 not installed")
 def test_energyplus_run_with_profile(tmp_path):
-    from sizer.eplus import simulate
+    from dcplant.eplus import simulate
 
     p, r = with_profile(tmp_path)
     res = simulate(p, r, tmp_path / "run")

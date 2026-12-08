@@ -3,9 +3,9 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "datacenter-cooling-sizer"
+name = "dcplant"
 version = "0.1.0"
-description = "Parametric first-pass sizing for data center liquid and air cooling."
+description = "Data center plant modeling: liquid and air cooling sizing, annual EnergyPlus simulation, and ASHRAE 90.4 MLC screening."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -13,14 +13,14 @@ dependencies = ["PyYAML>=6.0"]
 
 [project.optional-dependencies]
 dev = ["pytest>=7.0"]
-# Optional: generate IT load profiles (sizer/load_profile.py). Not on PyPI; installs from GitHub.
+# Optional: generate IT load profiles (dcplant/load_profile.py). Not on PyPI; installs from GitHub.
 profiles = ["shape_maker @ git+https://github.com/LBNL-DataCenter-CoE/shape_maker"]
 
 [tool.setuptools]
-packages = ["sizer", "sizer.eplus"]
+packages = ["dcplant", "dcplant.eplus"]
 
 [tool.setuptools.package-data]
-sizer = ["data/*.csv", "data/*.json", "data/*.txt"]
+dcplant = ["data/*.csv", "data/*.json", "data/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

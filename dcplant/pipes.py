@@ -1,6 +1,6 @@
 """Secondary-loop pipe selection and Darcy-Weisbach pressure drop.
 
-Pipe data: ASME/ANSI Schedule 40 steel pipe, from sizer/data/pipe_schedule_40.csv.
+Pipe data: ASME/ANSI Schedule 40 steel pipe, from dcplant/data/pipe_schedule_40.csv.
 See the README for the source and its caveat.
 """
 from __future__ import annotations

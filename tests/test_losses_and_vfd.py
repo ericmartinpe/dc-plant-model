@@ -1,4 +1,4 @@
-"""UPS/distribution losses and variable-speed fans and pumps (sizer/eplus/loads.py). Hand-checked.
+"""UPS/distribution losses and variable-speed fans and pumps (dcplant/eplus/loads.py). Hand-checked.
 
 Project from test_eplus.make: 2000 kW IT, 70% liquid -> liquid 1400 kW, air 600 kW.
 Efficiencies used (the ASHRAE 90.4-2025 Table 8.6 maximum losses, >= 100 kW):
@@ -10,8 +10,8 @@ At 100%: distribution loss = 2000 (1/0.942 - 1) = 123.142 kW
 """
 import pytest
 
-from sizer.eplus.compose import build_model, plant_flow_fraction, plant_specs, schedule_files
-from sizer.eplus.loads import elc, hourly_loads, interpolate, power_fraction
+from dcplant.eplus.compose import build_model, plant_flow_fraction, plant_specs, schedule_files
+from dcplant.eplus.loads import elc, hourly_loads, interpolate, power_fraction
 from test_eplus import _engine_available, make
 from test_load_profile import HALF, write_profile
 
@@ -81,7 +81,7 @@ def test_bad_efficiency_rejected(tmp_path):
 
 @pytest.mark.skipif(not _engine_available(), reason="EnergyPlus 25.2 not installed")
 def test_energyplus_run_with_losses_and_variable_speed(tmp_path):
-    from sizer.eplus import simulate
+    from dcplant.eplus import simulate
 
     write_profile(tmp_path)
     p, r = make(tmp_path, extra=VS + "load_profile:\n  csv: profile.csv\n" + ELECTRICAL)

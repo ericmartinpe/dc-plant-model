@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from sizer.config import AirSide, HeatRejection, ITLoad, LiquidLoop, Project, Site
-from sizer.pipes import friction_factor, select_pipe, size_header
-from sizer.sizing import size_project
+from dcplant.config import AirSide, HeatRejection, ITLoad, LiquidLoop, Project, Site
+from dcplant.pipes import friction_factor, select_pipe, size_header
+from dcplant.sizing import size_project
 
 
 def make_project(**overrides) -> Project:

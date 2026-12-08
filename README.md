@@ -1,6 +1,6 @@
-# datacenter_cooling_sizer
+# Data Center Plant Modeling (dc-plant-model)
 
-First-pass sizing and annual energy for a data center with direct-to-chip liquid cooling and air cooling. Given rack count, kW per rack, the liquid-capture fraction and a weather file, it reports the heat split, flows, CDU count, liquid-header pipe size and pressure drop, and whether a dry cooler can meet each water temperature. An optional EnergyPlus 25.2 model then simulates a year of the cooling plant and reports a cooling-only PUE.
+First-pass sizing, annual energy and ASHRAE 90.4 screening for the cooling plant of a data center with direct-to-chip liquid cooling and air cooling. The Python package is `dcplant`. Given rack count, kW per rack, the liquid-capture fraction and a weather file, it reports the heat split, flows, CDU count, liquid-header pipe size and pressure drop, and whether a dry cooler can meet each water temperature. An optional EnergyPlus 25.2 model then simulates a year of the cooling plant and reports a cooling-only PUE.
 
 This is a screening tool, not a design tool. It does not replace a load calculation, manufacturer selections, or a stamped design.
 
@@ -14,8 +14,8 @@ This is a screening tool, not a design tool. It does not replace a load calculat
 python -m venv .venv
 .venv\Scripts\activate          # Windows; use source .venv/bin/activate elsewhere
 pip install -e ".[dev]"
-python -m sizer inputs/example.yaml                  # sizing report
-python -m sizer inputs/example.yaml --energyplus     # plus an annual EnergyPlus run (outputs in runs/)
+python -m dcplant inputs/example.yaml                  # sizing report
+python -m dcplant inputs/example.yaml --energyplus     # plus an annual EnergyPlus run (outputs in runs/)
 python scripts/run_examples.py                       # all example inputs, Markdown summary table
 python scripts/run_profile_sweep.py                  # 106 load-profile runs (needs the profiles extra)
 python scripts/annualized_mlc.py                     # 90.4 annualized MLC screening, 96 runs
@@ -53,7 +53,7 @@ The loader rejects inputs where the facility water is too warm to cool the liqui
 
 ## Method: sizing
 
-Each equation is in `sizer/sizing.py`, `sizer/pipes.py` and `sizer/weather.py`, and each one has a hand-checked test in `tests/`.
+Each equation is in `dcplant/sizing.py`, `dcplant/pipes.py` and `dcplant/weather.py`, and each one has a hand-checked test in `tests/`.
 
 1. **Heat split.** IT load = racks × kW/rack. Liquid heat = IT × capture fraction. Air heat = the rest.
 2. **Flows.** Q = ṁ · cp · ΔT, with fixed water properties (cp = 4.18 kJ/kg·K, ρ = 1000 kg/m³) and fixed air properties (cp = 1.006 kJ/kg·K, ρ = 1.2 kg/m³, sea level).
@@ -64,16 +64,16 @@ Each equation is in `sizer/sizing.py`, `sizer/pipes.py` and `sizer/weather.py`, 
 
 ## Method: EnergyPlus model
 
-`sizer/eplus/` writes an epJSON model, runs EnergyPlus, and reads the hourly CSV output. The model is plant-only (no zones):
+`dcplant/eplus/` writes an epJSON model, runs EnergyPlus, and reads the hourly CSV output. The model is plant-only (no zones):
 
 - **One plant per heat stream:** liquid heat at the facility supply temperature, air heat at the CRAH chilled-water temperature. Each heat load is a `LoadProfile:Plant`: constant, or hourly from the load profile.
 - **Each plant loop:** a continuous pump, then a water-side economizer heat exchanger (`HeatExchanger:FluidToFluid`) on the supply inlet branch, then an air-cooled `Chiller:Electric:EIR` that trims to its outlet setpoint.
 - **Each economizer HX** rejects to its own condenser loop with a dry cooler (`FluidCooler:SingleSpeed`, a dry crossflow coil with fans).
-- **Electric loads:** IT power, CRAH fans, CDU (TCS) pumps and UPS and distribution losses are `Exterior:FuelEquipment` loads on the facility meter, each with an hourly `Schedule:File` (`sizer/eplus/loads.py`). Fan, pump and loss heat is added to the plant load it ends up in.
+- **Electric loads:** IT power, CRAH fans, CDU (TCS) pumps and UPS and distribution losses are `Exterior:FuelEquipment` loads on the facility meter, each with an hourly `Schedule:File` (`dcplant/eplus/loads.py`). Fan, pump and loss heat is added to the plant load it ends up in.
 - **Part load:** with a load profile, IT power and the IT part of each plant load follow it hour by hour. The chiller, HX, dry cooler and flows are still sized at 100% IT.
 - **UPS and distribution losses:** IT power passes through the distribution segment, then the UPS segment, at efficiencies interpolated from the `electrical` input at that hour's load. Loss = P (1/(η_dist η_UPS) − 1). The loss heat goes to the air side (UPS rooms, PDUs and branch wiring are air-cooled), and CRAH airflow is sized to carry it. `ElectricLoadCenter:Transformer` was considered for the distribution losses and not used. With no zones, its losses are rejected to outdoors, so the cooling plant would never see that heat. Its no-load + I²R model also fits a PDU transformer but not a UPS. And 90.4 defines the ELC as efficiencies at 25/50/75/100% load, which the `electrical` input matches one-to-one.
 - **Variable-speed fans and pumps** (`energyplus.variable_speed`): CRAH, CDU and plant-loop flow follow heat at the design ΔT, floored at `min_flow_fraction`. Power fraction = x (c + (1 − c) x²), with x the flow fraction and c the share of design pressure held by the control setpoint (c = 0 is the pure cube law). The plant pumps use the same law through the `Pump:VariableSpeed` part-load curve. Motor and drive efficiency are held constant, which is optimistic at very low speed. Dry-cooler loop pumps stay at design flow.
-- **Chiller curves** come from the EnergyPlus 25.2 `AirCooledChiller.idf` dataset (Carrier 30XA500, reference COP 2.9), in `sizer/data/`.
+- **Chiller curves** come from the EnergyPlus 25.2 `AirCooledChiller.idf` dataset (Carrier 30XA500, reference COP 2.9), in `dcplant/data/`.
 
 Sizing rules inside the model:
 
@@ -190,13 +190,13 @@ The chiller curves are clamped at 10 °C leaving water (see Limitations). That i
 
 ## Pipe data
 
-`sizer/data/pipe_schedule_40.csv` is the Schedule 40 table (NPS 1/8 to 24 in: OD, wall, ID), from The Engineering ToolBox, [ansi-steel-pipes-d_305](https://www.engineeringtoolbox.com/ansi-steel-pipes-d_305.html). That page cites ASTM A53, not ASME B36.10M.
+`dcplant/data/pipe_schedule_40.csv` is the Schedule 40 table (NPS 1/8 to 24 in: OD, wall, ID), from The Engineering ToolBox, [ansi-steel-pipes-d_305](https://www.engineeringtoolbox.com/ansi-steel-pipes-d_305.html). That page cites ASTM A53, not ASME B36.10M.
 
 I checked the table against ASME B36.10M Schedule 40 dimensions. Wall and ID are rounded to 0.01 in; the standard gives them to 0.001 in. The difference is negligible for screening-level velocity and pressure drop.
 
 ## Credits and licenses
 
 - Code: MIT, © Eric Martin.
-- Chiller curves: EnergyPlus `DataSets/AirCooledChiller.idf`, redistributed under the EnergyPlus license (BSD-style; full license text in `sizer/data/LICENSE-EnergyPlus.txt`). That file states the curves come from manufacturer catalog data.
+- Chiller curves: EnergyPlus `DataSets/AirCooledChiller.idf`, redistributed under the EnergyPlus license (BSD-style; full license text in `dcplant/data/LICENSE-EnergyPlus.txt`). That file states the curves come from manufacturer catalog data.
 - Example IT load profile: generated with [shape_maker](https://github.com/LBNL-DataCenter-CoE/shape_maker) (© The Regents of the University of California, through Lawrence Berkeley National Laboratory). shape_maker is an optional dependency and is not redistributed here.
 - Wet-bulb: R. Stull, "Wet-Bulb Temperature from Relative Humidity and Air Temperature," *J. Appl. Meteor. Climatol.* 50 (2011), 2267–2269.

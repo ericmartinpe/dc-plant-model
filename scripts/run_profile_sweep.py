@@ -23,10 +23,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from sizer.config import load_project  # noqa: E402
-from sizer.eplus import simulate  # noqa: E402
-from sizer.load_profile import DIURNAL_STYLES, generate_shape_maker  # noqa: E402
-from sizer.sizing import size_project  # noqa: E402
+from dcplant.config import load_project  # noqa: E402
+from dcplant.eplus import simulate  # noqa: E402
+from dcplant.load_profile import DIURNAL_STYLES, generate_shape_maker  # noqa: E402
+from dcplant.sizing import size_project  # noqa: E402
 
 CLIMATES = ("seattle", "buffalo", "phoenix")
 COOLING = {"70pct_liquid": 0.70, "air_only": 0.0}

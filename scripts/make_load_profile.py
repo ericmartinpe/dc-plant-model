@@ -3,7 +3,7 @@
 Usage: python scripts/make_load_profile.py OUT.csv [--style business_high_diurnal] [--noise low_noise]
                                            [--l0 0.6] [--seed 42]
 Needs shape_maker: pip install git+https://github.com/LBNL-DataCenter-CoE/shape_maker
-Values are fractions of nameplate IT power, clipped to 0-1 (see sizer/load_profile.py).
+Values are fractions of nameplate IT power, clipped to 0-1 (see dcplant/load_profile.py).
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from sizer.load_profile import DIURNAL_STYLES, NOISE_STYLES, generate_shape_maker, to_csv  # noqa: E402
+from dcplant.load_profile import DIURNAL_STYLES, NOISE_STYLES, generate_shape_maker, to_csv  # noqa: E402
 
 
 def main(argv: list[str]) -> int:

@@ -34,11 +34,11 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from sizer.config import _load_electrical, _load_variable_speed, load_project  # noqa: E402
-from sizer.eplus import read_run, simulate  # noqa: E402
-from sizer.eplus.loads import elc  # noqa: E402
-from sizer.load_profile import LoadProfile  # noqa: E402
-from sizer.sizing import size_project  # noqa: E402
+from dcplant.config import _load_electrical, _load_variable_speed, load_project  # noqa: E402
+from dcplant.eplus import read_run, simulate  # noqa: E402
+from dcplant.eplus.loads import elc  # noqa: E402
+from dcplant.load_profile import LoadProfile  # noqa: E402
+from dcplant.sizing import size_project  # noqa: E402
 
 LEVELS = (0.25, 0.50, 0.75, 1.00)
 DEFAULT = ("seattle_70pct_liquid", "seattle_air_only", "buffalo_70pct_liquid", "buffalo_air_only",

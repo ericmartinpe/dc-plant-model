@@ -8,8 +8,8 @@ import json
 
 import pytest
 
-from sizer.config import load_project
-from sizer.eplus.compose import (
+from dcplant.config import load_project
+from dcplant.eplus.compose import (
     _biquad,
     build_model,
     economizer_schedule,
@@ -18,8 +18,8 @@ from sizer.eplus.compose import (
     schedule_files,
     to_epjson,
 )
-from sizer.eplus.run import find_engine
-from sizer.sizing import size_project
+from dcplant.eplus.run import find_engine
+from dcplant.sizing import size_project
 from test_weather import write_epw
 
 EP_SECTION = (
@@ -134,7 +134,7 @@ def _engine_available() -> bool:
 
 @pytest.mark.skipif(not _engine_available(), reason="EnergyPlus 25.2 not installed")
 def test_energyplus_run_holds_setpoints(tmp_path):
-    from sizer.eplus import simulate
+    from dcplant.eplus import simulate
 
     p, r = make(tmp_path)
     res = simulate(p, r, tmp_path / "run")

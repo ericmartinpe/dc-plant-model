@@ -8,9 +8,9 @@ import datetime
 
 import pytest
 
-from sizer.config import load_project
-from sizer.sizing import size_project
-from sizer.weather import read_epw
+from dcplant.config import load_project
+from dcplant.sizing import size_project
+from dcplant.weather import read_epw
 
 HEADER_DESIGN = (
     "DESIGN CONDITIONS,1,Test source,,Heating,12,-4.2,-1.6,-13,1.2,-0.4,-9.4,1.7,1.4,12.1,5.6,10.8,7,4.3,20,"

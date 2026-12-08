@@ -1,7 +1,7 @@
 """Run the EnergyPlus model for every example input and print a Markdown summary table.
 
 Usage: python scripts/run_examples.py [inputs/*.yaml ...]   (default: all inputs except example.yaml)
-Outputs go to runs/<input name>/. Needs EnergyPlus 25.2 (see sizer/eplus/run.py for the search order).
+Outputs go to runs/<input name>/. Needs EnergyPlus 25.2 (see dcplant/eplus/run.py for the search order).
 """
 from __future__ import annotations
 
@@ -11,9 +11,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from sizer.config import load_project  # noqa: E402
-from sizer.eplus import simulate  # noqa: E402
-from sizer.sizing import size_project  # noqa: E402
+from dcplant.config import load_project  # noqa: E402
+from dcplant.eplus import simulate  # noqa: E402
+from dcplant.sizing import size_project  # noqa: E402
 
 
 def main(argv: list[str]) -> int:
