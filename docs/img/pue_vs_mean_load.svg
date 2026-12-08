@@ -11,6 +11,20 @@
     .liquid { fill: #257de0; }
     .air { fill: #f47230; }
     .dot { stroke: #ffffff; stroke-width: 2; }
+    .line { fill: none; stroke: #257de0; stroke-width: 2; stroke-linejoin: round; }
+    .hit { fill: transparent; }
+    .q0 { fill: #cce3fd; }
+    .q1 { fill: #b6d5f8; }
+    .q2 { fill: #9dc8f7; }
+    .q3 { fill: #84b9f3; }
+    .q4 { fill: #6aabf1; }
+    .q5 { fill: #519ced; }
+    .q6 { fill: #338ced; }
+    .q7 { fill: #257de0; }
+    .q8 { fill: #2370cd; }
+    .q9 { fill: #1b64be; }
+    .q10 { fill: #1757ac; }
+    .q11 { fill: #0f4a96; }
     text { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; }
     .title { font-size: 16px; font-weight: 600; }
     .group { font-size: 14px; font-weight: 600; }
@@ -24,6 +38,19 @@
       .liquid { fill: #338ced; }
       .air { fill: #e76624; }
       .dot { stroke: #191919; }
+      .line { stroke: #338ced; }
+      .q0 { fill: #0e3d7e; }
+      .q1 { fill: #0f4a96; }
+      .q2 { fill: #1757ac; }
+      .q3 { fill: #1b64be; }
+      .q4 { fill: #2370cd; }
+      .q5 { fill: #257de0; }
+      .q6 { fill: #338ced; }
+      .q7 { fill: #519ced; }
+      .q8 { fill: #6aabf1; }
+      .q9 { fill: #84b9f3; }
+      .q10 { fill: #9dc8f7; }
+      .q11 { fill: #b6d5f8; }
     }
   </style>
   <rect class="surface" width="640" height="350"/>

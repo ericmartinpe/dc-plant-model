@@ -1,9 +1,11 @@
-"""Draw SVG charts from the profile sweep and the 90.4 MLC screening.
+"""Draw SVG charts of the shape_maker load profiles, the profile sweep and the 90.4 MLC screening.
 
 Usage: python scripts/plot_results.py [--out docs/img] [--limit seattle=X --limit buffalo=Y ...]
 
-Reads runs/sweep/summary.csv (scripts/run_profile_sweep.py) and runs/mlc/summary.csv
+Reads runs/sweep/ (scripts/run_profile_sweep.py) and runs/mlc/summary.csv
 (scripts/annualized_mlc.py) and writes:
+  profile_week.svg      one week of each shape_maker daily shape at l0 0.6, plus high noise
+  profile_year.svg      hour-by-day heatmap of the example profile (business high diurnal, l0 0.6)
   pue_vs_mean_load.svg  cooling-only PUE vs mean IT load, one panel per city
   mlc_by_case.svg       annualized MLC with variable-speed fans and pumps and electrical losses
 --limit draws a city's MLC limit as a dashed line. The limits come from 90.4 Table 6.5 for the
@@ -16,6 +18,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sys
+from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,6 +35,20 @@ STYLE = """  <style>
     .liquid { fill: #257de0; }
     .air { fill: #f47230; }
     .dot { stroke: #ffffff; stroke-width: 2; }
+    .line { fill: none; stroke: #257de0; stroke-width: 2; stroke-linejoin: round; }
+    .hit { fill: transparent; }
+    .q0 { fill: #cce3fd; }
+    .q1 { fill: #b6d5f8; }
+    .q2 { fill: #9dc8f7; }
+    .q3 { fill: #84b9f3; }
+    .q4 { fill: #6aabf1; }
+    .q5 { fill: #519ced; }
+    .q6 { fill: #338ced; }
+    .q7 { fill: #257de0; }
+    .q8 { fill: #2370cd; }
+    .q9 { fill: #1b64be; }
+    .q10 { fill: #1757ac; }
+    .q11 { fill: #0f4a96; }
     text { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 13px; }
     .title { font-size: 16px; font-weight: 600; }
     .group { font-size: 14px; font-weight: 600; }
@@ -45,6 +62,19 @@ STYLE = """  <style>
       .liquid { fill: #338ced; }
       .air { fill: #e76624; }
       .dot { stroke: #191919; }
+      .line { stroke: #338ced; }
+      .q0 { fill: #0e3d7e; }
+      .q1 { fill: #0f4a96; }
+      .q2 { fill: #1757ac; }
+      .q3 { fill: #1b64be; }
+      .q4 { fill: #2370cd; }
+      .q5 { fill: #257de0; }
+      .q6 { fill: #338ced; }
+      .q7 { fill: #519ced; }
+      .q8 { fill: #6aabf1; }
+      .q9 { fill: #84b9f3; }
+      .q10 { fill: #9dc8f7; }
+      .q11 { fill: #b6d5f8; }
     }
   </style>"""
 
@@ -174,6 +204,124 @@ def mlc_chart(rows: list[dict], limits: dict[str, float]) -> str:
     return svg(w, int(h), "Annualized MLC by case", desc, body)
 
 
+# shape_maker starts its profiles on 2025-01-01, a Wednesday; weekends and its holiday list follow that calendar.
+START = date(2025, 1, 1)
+SHAPES = (("flat", "Flat"), ("business_diurnal", "Business diurnal: weekdays 8 am-5 pm, peak 1.1 x l0"),
+          ("business_high_diurnal", "Business high diurnal: weekdays 8 am-5 pm, peak 1.35 x l0"),
+          ("customer_diurnal", "Customer diurnal: every day 4-9 pm, peak 1.1 x l0"),
+          ("customer_high_diurnal", "Customer high diurnal: every day 4-9 pm, peak 1.35 x l0"))
+N_BINS = 12
+
+
+def read_profile(run_dir: Path) -> list[float]:
+    """Hourly IT load fraction of a sweep run (file name depends on the model version that ran it)."""
+    for name in ("it_equipment.csv", "it_load_fraction.csv"):
+        if (run_dir / name).exists():
+            return [float(x) for x in (run_dir / name).read_text(encoding="utf-8").split()]
+    raise FileNotFoundError(f"no IT load profile in {run_dir}")
+
+
+def sweep_profile(style: str, noise: str = "low_noise", l0: float = 0.6, seed: int = 42) -> list[float]:
+    return read_profile(ROOT / "runs" / "sweep" / f"seattle_70pct_liquid_{style}_l0{l0}_{noise}_s{seed}")
+
+
+def profile_week_chart() -> str:
+    """Small multiples: Monday 6 to Sunday 12 January, one panel per shape, shared y-axis."""
+    panels = [(label, sweep_profile(style)) for style, label in SHAPES]
+    panels.append(("Business high diurnal, high noise", sweep_profile("business_high_diurnal", "high_noise")))
+    first = (date(2025, 1, 6) - START).days * 24
+    w, left, right, top, ph, gap = 640, 50, 16, 50, 62, 34
+    h = top + len(panels) * (ph + gap) + 10
+    y_lo, y_hi = 0.4, 1.0
+    pw = w - left - right
+    body = ['<text class="ink title" x="20" y="28">One week of each shape_maker profile (l0 0.6, seed 42, hourly)</text>']
+    desc = []
+    for i, (label, prof) in enumerate(panels):
+        y0 = top + i * (ph + gap) + 18
+        week = prof[first:first + 168]
+
+        def px(hour: float) -> float:
+            return left + pw * hour / 168
+
+        def py(v: float) -> float:
+            return y0 + ph * (1 - (v - y_lo) / (y_hi - y_lo))
+
+        body.append(f'<text class="ink" x="{left}" y="{y0 - 6}" font-weight="600">{label}</text>')
+        for v in (0.4, 0.7, 1.0):
+            body.append(f'<line class="{"axis" if v == y_lo else "grid"}" x1="{left}" y1="{py(v):.1f}" x2="{w - right}" y2="{py(v):.1f}"/>')
+            body.append(f'<text class="ink2" x="{left - 6}" y="{py(v) + 4:.1f}" text-anchor="end" font-size="11">{v:.1f}</text>')
+        for d in range(7):
+            day = date(2025, 1, 6) + timedelta(days=d)
+            vals = week[d * 24:(d + 1) * 24]
+            if d:
+                body.append(f'<line class="grid" x1="{px(d * 24):.1f}" y1="{y0}" x2="{px(d * 24):.1f}" y2="{y0 + ph}"/>')
+            if i == len(panels) - 1:
+                body.append(f'<text class="ink2" x="{px(d * 24 + 12):.1f}" y="{y0 + ph + 16}" text-anchor="middle" '
+                            f'font-size="11">{day:%a %b} {day.day}</text>')
+            body.append(f'<rect class="hit" x="{px(d * 24):.1f}" y="{y0}" width="{pw / 7:.1f}" height="{ph}">'
+                        f'<title>{label}, {day:%a %b} {day.day}: min {min(vals):.2f}, mean {sum(vals) / 24:.2f}, '
+                        f'max {max(vals):.2f}</title></rect>')
+        pts = " ".join(f"{px(k + 0.5):.1f},{py(v):.1f}" for k, v in enumerate(week))
+        body.append(f'<polyline class="line" points="{pts}"/>')
+        desc.append(f"{label}: {min(week):.2f} to {max(week):.2f}, year mean {sum(prof) / len(prof):.3f}")
+    return svg(w, h, "One week of each shape_maker profile",
+               "Hourly IT load as a fraction of design, Monday 6 to Sunday 12 January. " + "; ".join(desc) + ".", body)
+
+
+def profile_year_chart() -> str:
+    """Heatmap: day of year across, hour of day down, IT load fraction as a 12-step blue ramp."""
+    prof = read_profile_csv(ROOT / "inputs" / "profiles" / "business_high_diurnal_l0.6_seed42.csv")
+    lo, hi = min(prof), max(prof)
+    cw, ch, left, top = 1.5, 7, 58, 66
+    w = int(left + 365 * cw + 20)
+    h = top + 24 * ch + 70
+
+    def q(v: float) -> int:
+        return min(int((v - lo) / (hi - lo) * N_BINS), N_BINS - 1)
+
+    body = ['<text class="ink title" x="20" y="28">A year of the example profile: business high diurnal, l0 0.6</text>',
+            f'<text class="ink2" x="20" y="48">Each column is a day, each row an hour; darker is higher load. Mean {sum(prof) / 8760:.3f}.</text>']
+    # One path per color bin on an integer day x hour grid, scaled to cell size: keeps the file small.
+    cells: dict[int, list[str]] = {}
+    for hr in range(24):
+        d = 0
+        while d < 365:
+            b, e = q(prof[d * 24 + hr]), d + 1
+            while e < 365 and q(prof[e * 24 + hr]) == b:
+                e += 1
+            cells.setdefault(b, []).append(f"M{d} {hr}h{e - d}v1h-{e - d}z")
+            d = e
+    body.append(f'<g transform="translate({left} {top}) scale({cw} {ch})">')
+    body += [f'  <path class="q{b}" d="{"".join(cells[b])}"/>' for b in sorted(cells)]
+    body.append("</g>")
+    for d in range(365):
+        vals = prof[d * 24:(d + 1) * 24]
+        day = START + timedelta(days=d)
+        body.append(f'<rect class="hit" x="{left + d * cw:.1f}" y="{top}" width="{cw}" height="{24 * ch}">'
+                    f'<title>{day:%a %b} {day.day}: min {min(vals):.2f}, mean {sum(vals) / 24:.2f}, max {max(vals):.2f}</title></rect>')
+    for hr in (0, 6, 12, 18, 24):
+        label = {0: "12 am", 6: "6 am", 12: "12 pm", 18: "6 pm", 24: "12 am"}[hr]
+        body.append(f'<text class="ink2" x="{left - 6}" y="{top + hr * ch + 4}" text-anchor="end" font-size="11">{label}</text>')
+    for m in range(1, 13):
+        d = (date(2025, m, 1) - START).days
+        body.append(f'<text class="ink2" x="{left + d * cw:.1f}" y="{top + 24 * ch + 16}" font-size="11">{date(2025, m, 1):%b}</text>')
+    ly = top + 24 * ch + 34
+    lw = 12 * 14
+    body.append(f'<text class="ink2" x="{left}" y="{ly + 10}" font-size="11">{lo:.2f}</text>')
+    for i in range(N_BINS):
+        body.append(f'<rect class="q{i}" x="{left + 32 + i * 14}" y="{ly}" width="14" height="12"/>')
+    body.append(f'<text class="ink2" x="{left + 38 + lw}" y="{ly + 10}" font-size="11">{hi:.2f} of design IT load</text>')
+    return svg(w, h, "A year of the example IT load profile",
+               f"Heatmap of the business high diurnal profile, l0 0.6, seed 42: hourly IT load from {lo:.2f} to {hi:.2f} "
+               f"of design, mean {sum(prof) / 8760:.3f}. Weekday working hours form dark bands; weekends and holidays "
+               "stay at the base load.", body)
+
+
+def read_profile_csv(path: Path) -> list[float]:
+    rows = path.read_text(encoding="utf-8").split()
+    return [float(x) for x in rows[1:]] if not rows[0][0].isdigit() else [float(x) for x in rows]
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", type=Path, default=ROOT / "docs" / "img")
@@ -188,7 +336,9 @@ def main(argv: list[str]) -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "pue_vs_mean_load.svg").write_text(sweep_chart(read_csv(ROOT / "runs" / "sweep" / "summary.csv")), encoding="utf-8")
     (a.out / "mlc_by_case.svg").write_text(mlc_chart(read_csv(ROOT / "runs" / "mlc" / "summary.csv"), limits), encoding="utf-8")
-    print(f"Wrote pue_vs_mean_load.svg and mlc_by_case.svg to {a.out}")
+    (a.out / "profile_week.svg").write_text(profile_week_chart(), encoding="utf-8")
+    (a.out / "profile_year.svg").write_text(profile_year_chart(), encoding="utf-8")
+    print(f"Wrote profile_week.svg, profile_year.svg, pue_vs_mean_load.svg and mlc_by_case.svg to {a.out}")
     return 0
 
 

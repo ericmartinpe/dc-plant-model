@@ -110,7 +110,20 @@ The Seattle and Buffalo runs print one informational EnergyPlus warning many tim
 
 ## Part-load IT profile
 
-`inputs/seattle_70pct_liquid_part_load.yaml` is the Seattle 70% liquid case with an hourly IT profile from LBNL's [shape_maker](https://github.com/LBNL-DataCenter-CoE/shape_maker). The `business_high_diurnal` shape (enterprise inference: weekday office-hours peaks about 35% above base) was generated with `l0` 0.6 and seed 42, and the resulting CSV is committed in `inputs/profiles/`. Its hourly fraction runs from 0.54 to 0.87, with a mean of 0.63. The shape is an assumption chosen to show part-load effects, not data from a real site.
+`inputs/seattle_70pct_liquid_part_load.yaml` is the Seattle 70% liquid case with an hourly IT profile from LBNL's [shape_maker](https://github.com/LBNL-DataCenter-CoE/shape_maker). The `business_high_diurnal` shape was generated with `l0` 0.6 and seed 42, and the resulting CSV is committed in `inputs/profiles/`. Its hourly fraction runs from 0.54 to 0.87, with a mean of 0.63. The shape is an assumption chosen to show part-load effects, not data from a real site.
+
+How shape_maker builds a profile (from its source, `shape_maker/load_shapes.py`):
+- **Base and target:** `l0` is the target annual mean load. shape_maker lowers the overnight base load so the peaks bring the mean back up to about `l0`. In practice the mean lands 0–5% above `l0`: at `l0` 0.6, flat averages 0.600 and business high diurnal 0.631.
+- **Daily shapes:**
+  - `business` styles peak on weekdays from 8 am to 5 pm, with flat weekends and holidays.
+  - `customer` styles peak every day from 4 to 9 pm.
+  - The peak is 1.1 × `l0`, or 1.35 × `l0` for the `high` styles. It varies ±5% from day to day, with one-hour S-shaped ramps on each side.
+- **Noise:** independent uniform noise every 15 minutes. Each day draws its noise amplitude as 3–7% of the base load (`low_noise`) or 12–18% (`high_noise`). The 15-minute values are averaged to hours.
+- **Calendar:** the profile starts on Wednesday 1 January 2025, so weekdays follow that calendar, not the weather file's.
+
+![One week of each shape_maker profile](docs/img/profile_week.svg)
+
+![A year of the example profile](docs/img/profile_year.svg)
 
 To make another profile, install shape_maker (`pip install -e ".[profiles]"`) and run `python scripts/make_load_profile.py OUT.csv --style ... --l0 ... --seed ...`. Or put a `shape_maker:` block in the input to generate the profile at run time. The core tool does not need shape_maker: any 8760-value CSV works.
 
