@@ -17,6 +17,7 @@ pip install -e ".[dev]"
 python -m sizer inputs/example.yaml                  # sizing report
 python -m sizer inputs/example.yaml --energyplus     # plus an annual EnergyPlus run (outputs in runs/)
 python scripts/run_examples.py                       # all example inputs, Markdown summary table
+python scripts/run_profile_sweep.py                  # 106 load-profile runs (needs the profiles extra)
 pytest
 ```
 
@@ -121,6 +122,19 @@ Both plants held setpoint in all 8,760 hours, with no EnergyPlus warnings or sev
 - **IT energy matches the profile:** 2,000 kW × 0.6315 mean × 8,760 h = 11,064 MWh.
 - **Chiller energy falls 41%** for a 37% drop in IT energy. At constant flow, a smaller load means cooler return water, so the economizer HX carries the whole load at warmer outdoor temperatures. Air-plant economizer-only hours rise from 4,334 to 5,801.
 - **PUE rises at part load** (1.064 to 1.082) because fans and pumps stay at design flow: 565 MWh of fixed load spread over less IT energy. These runs use constant flow, so this rise is an upper bound. With `energyplus.variable_speed`, fan and pump power follows the load.
+
+### Profile sweep
+
+`python scripts/run_profile_sweep.py` runs 106 year-long cases into `runs/sweep/summary.csv`:
+- **Main matrix:** all five shape_maker diurnal styles × `l0` 0.4, 0.6 and 0.8 × the six example cases.
+- **Baselines:** the six cases at constant 100% IT.
+- **Noise and seed checks:** five more runs each, Seattle 70% liquid.
+
+All runs use constant-flow fans and pumps.
+
+- **Mean IT load sets the PUE.** Within one case and `l0`, the five load shapes differ by at most 0.009 in PUE (Phoenix air only, `l0` 0.4).
+- **PUE rises as the load falls.** For example, Seattle air only goes from 1.161 at 100% load to about 1.26 at a 40% mean, because the fixed fan and pump power is spread over less IT energy.
+- **Noise level and random seed barely matter.** Each changes PUE by 0.002 or less.
 
 ## Limitations
 
