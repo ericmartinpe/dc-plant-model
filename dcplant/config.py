@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 from .load_profile import LoadProfile, load_profile_from_config
+from .install import weather_dir
 from .weather import Weather, read_epw
 
 
@@ -235,12 +236,24 @@ def _load_electrical(raw: dict | None) -> ElectricalLosses | None:
     )
 
 
+def _find_epw(name: str, input_dir: Path) -> Path:
+    """An absolute path as given; a relative one next to the input file, else in EnergyPlus's WeatherData."""
+    given = Path(name)
+    if given.is_absolute():
+        return given
+    candidates = [input_dir / given]
+    if (wd := weather_dir()) is not None:
+        candidates.append(wd / given)
+    for c in candidates:
+        if c.is_file():
+            return c
+    raise FileNotFoundError(f"weather file {name!r} not found; looked in: " + ", ".join(str(c.parent) for c in candidates)
+                            + ". Set ENERGYPLUS_EXE if EnergyPlus is not at its default install path.")
+
+
 def _load_site(raw: dict, path: str | Path) -> Site:
     site_raw = _require(raw, "site", "root")
     if "epw" in site_raw:
-        epw_path = Path(str(site_raw["epw"]))
-        if not epw_path.is_absolute():  # relative paths are relative to the input file
-            epw_path = Path(path).parent / epw_path
-        weather = read_epw(epw_path)
+        weather = read_epw(_find_epw(str(site_raw["epw"]), Path(path).parent))
         return Site(design_db_c=weather.design_db_0_4pct(), weather=weather)
     return Site(design_db_c=float(_require(site_raw, "design_db_c", "site")))
