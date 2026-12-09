@@ -44,7 +44,7 @@ def test_losses_at_design(tmp_path):
     assert elc(p, 0.25) == pytest.approx(0.070 + 0.025)
 
 
-def test_loss_heat_goes_to_air_plant_and_crah_airflow(tmp_path):
+def test_loss_heat_goes_to_crah_plant_and_crah_airflow(tmp_path):
     p, r = make(tmp_path, extra=ELECTRICAL)
     liquid, air = plant_specs(p, r)
     assert liquid.load_w == pytest.approx(1_400_000 + 9569.4, rel=1e-5)  # unchanged
@@ -64,14 +64,14 @@ def test_variable_speed_cdu_pumps_and_plant_flow(tmp_path):
     assert h.cdu_pump_w[0] == pytest.approx(9569.4 * 0.21875, rel=1e-4)
     assert h.cdu_pump_w[-1] == pytest.approx(9569.4, rel=1e-4)
     liquid = plant_specs(p, r)[0]
-    # Liquid plant at 50% IT: (700,000 + 2,093.3) / 1,409,569.4 = 0.49809
+    # CDU plant at 50% IT: (700,000 + 2,093.3) / 1,409,569.4 = 0.49809
     assert plant_flow_fraction(p, liquid)[0] == pytest.approx(0.49809, rel=1e-4)
     m = build_model(p, r, tmp_path)
-    pump = m["Pump:VariableSpeed"]["Liquid Plant Pump"]
+    pump = m["Pump:VariableSpeed"]["CDU Plant Pump"]
     assert pump["coefficient_2_of_the_part_load_performance_curve"] == 0.25
     assert pump["coefficient_4_of_the_part_load_performance_curve"] == 0.75
-    assert m["LoadProfile:Plant"]["Liquid Heat Load"]["flow_rate_fraction_schedule_name"] == "Liquid Flow Fraction"
-    assert "flow_liquid.csv" in schedule_files(p, r)
+    assert m["LoadProfile:Plant"]["CDU Heat Load"]["flow_rate_fraction_schedule_name"] == "CDU Flow Fraction"
+    assert "flow_cdu.csv" in schedule_files(p, r)
 
 
 def test_bad_efficiency_rejected(tmp_path):

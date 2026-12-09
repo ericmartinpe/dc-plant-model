@@ -1,8 +1,8 @@
 """Build an EnergyPlus 25.2 epJSON model from a Project and its SizingResult.
 
 Model (plant only, no zones):
-  - One cooling plant per heat stream: liquid (CDU primary side, at facility supply) and, if
-    air.chw_supply_c is set, air (CRAH coils, at chilled-water supply). Otherwise one plant for all heat.
+  - One cooling plant per heat stream: CDU (primary side of the CDUs, at facility supply) and, if
+    air.chw_supply_c is set, CRAH (CRAH coils, at chilled-water supply). Otherwise one plant for all heat.
   - Each plant: PlantLoop with
       supply inlet branch: Pump:VariableSpeed -> HeatExchanger:FluidToFluid (water-side economizer,
         placed as in EnergyPlus example WaterSideEconomizer_Integrated.idf). Control is UncontrolledOn
@@ -44,7 +44,7 @@ CHILLER_DATA = Path(__file__).parent.parent / "data" / "chiller_aircooled_carrie
 
 @dataclass(frozen=True)
 class PlantSpec:
-    key: str  # short id used in object names, e.g. "Liquid"
+    key: str  # short id used in object names, e.g. "CDU"
     load_w: float  # design heat the plant must remove (100% IT), including fan/pump heat
     supply_c: float  # plant loop supply setpoint
     delta_t_k: float  # plant loop design temperature rise
@@ -83,11 +83,11 @@ def plant_specs(project: Project, result: SizingResult) -> list[PlantSpec]:
                      project.liquid_loop.delta_t_k)]
     specs = []
     if result.liquid_kw > 0:
-        specs.append(spec("Liquid", liquid_d, liquid, hr.facility_supply_c, project.liquid_loop.delta_t_k))
+        specs.append(spec("CDU", liquid_d, liquid, hr.facility_supply_c, project.liquid_loop.delta_t_k))
     if result.air_kw > 0:
-        specs.append(spec("Air", air_d, air, project.air.chw_supply_c, ep.chw_delta_t_k))
+        specs.append(spec("CRAH", air_d, air, project.air.chw_supply_c, ep.chw_delta_t_k))
     elif h.loss_design_w > 0:
-        raise ValueError("electrical loss heat goes to the air side, but this project has no air plant "
+        raise ValueError("electrical loss heat goes to the air side, but this project has no CRAH plant "
                          "(liquid_capture is 1 and air.chw_supply_c is set); omit chw_supply_c to use one plant")
     return specs
 

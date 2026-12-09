@@ -88,7 +88,7 @@ PUE is reported as **cooling-only PUE** = (IT + cooling energy) / IT energy. Wit
 
 Real output from `python scripts/run_examples.py` (EnergyPlus 25.2, TMY3 weather). All cases: 40 racks × 50 kW = 2 MW IT, constant all year, the assumptions in `inputs/example.yaml`. "Liquid" cases put 70% of IT heat into a 35 °C TCS loop fed by 32 °C facility water; the remaining air heat goes to 18 °C chilled water. "Air only" puts all heat into the 18 °C chilled-water plant.
 
-| Case | Liquid | Design DB (°C) | PUE (cooling only) | Chillers (MWh) | Dry cooler fans (MWh) | Plant pumps (MWh) | CRAH fans + CDU pumps (MWh) | Liquid economizer-only (h) | Air economizer-only (h) |
+| Case | Liquid | Design DB (°C) | PUE (cooling only) | Chillers (MWh) | Dry cooler fans (MWh) | Plant pumps (MWh) | CRAH fans + CDU pumps (MWh) | CDU plant economizer-only (h) | CRAH plant economizer-only (h) |
 |---|---|---|---|---|---|---|---|---|---|
 | Seattle | 70% | 29.4 | 1.064 | 440 | 112 | 179 | 386 | 8,607 | 4,334 |
 | Seattle | 0% | 29.4 | 1.161 | 1,432 | 136 | 245 | 1,008 | – | 4,334 |
@@ -106,7 +106,7 @@ Checks on these results:
 - **Economizer hours match a hand count.** Economizer-only hours should be close to the hours with OA ≤ supply − HX approach − dry-cooler approach. Seattle liquid: 8,613 h by hand (OA ≤ 25 °C) vs. 8,607 h simulated. Seattle air: 4,294 h by hand (OA ≤ 11 °C) vs. 4,334 h simulated.
 - **CRAH fan energy matches by hand.** Air only: 2,000 kW / (1.006 × 12) / 1.2 = 138 m³/s; × 500 Pa / 0.6 = 115 kW; × 8,760 h = 1,008 MWh.
 
-The Seattle and Buffalo runs print one informational EnergyPlus warning many times: the air-plant chiller sees outdoor air below 0 °C. It is trimming a numerical residual below 0.1% of the load. In Buffalo that is 0.43 MWh of the 588 MWh chiller total.
+The Seattle and Buffalo runs print one informational EnergyPlus warning many times: the CRAH-plant chiller sees outdoor air below 0 °C. It is trimming a numerical residual below 0.1% of the load. In Buffalo that is 0.43 MWh of the 588 MWh chiller total.
 
 ## Part-load IT profile
 
@@ -127,7 +127,7 @@ How shape_maker builds a profile (from its source, `shape_maker/load_shapes.py`)
 
 To make another profile, install shape_maker (`pip install -e ".[profiles]"`) and run `python scripts/make_load_profile.py OUT.csv --style ... --l0 ... --seed ...`. Or put a `shape_maker:` block in the input to generate the profile at run time. The core tool does not need shape_maker: any 8760-value CSV works.
 
-| Case | Mean IT load | PUE (cooling only) | IT (MWh) | Chillers (MWh) | Dry cooler fans (MWh) | Plant pumps (MWh) | CRAH fans + CDU pumps (MWh) | Liquid economizer-only (h) | Air economizer-only (h) |
+| Case | Mean IT load | PUE (cooling only) | IT (MWh) | Chillers (MWh) | Dry cooler fans (MWh) | Plant pumps (MWh) | CRAH fans + CDU pumps (MWh) | CDU plant economizer-only (h) | CRAH plant economizer-only (h) |
 |---|---|---|---|---|---|---|---|---|---|
 | Seattle, 70% liquid | 100% | 1.064 | 17,520 | 440 | 112 | 179 | 386 | 8,607 | 4,334 |
 | Seattle, 70% liquid, part load | 63% | 1.082 | 11,064 | 259 | 88 | 179 | 386 | 8,682 | 5,801 |
@@ -135,7 +135,7 @@ To make another profile, install shape_maker (`pip install -e ".[profiles]"`) an
 Both plants held setpoint in all 8,760 hours, with no EnergyPlus warnings or severe errors.
 
 - **IT energy matches the profile:** 2,000 kW × 0.6315 mean × 8,760 h = 11,064 MWh.
-- **Chiller energy falls 41%** for a 37% drop in IT energy. At constant flow, a smaller load means cooler return water, so the economizer HX carries the whole load at warmer outdoor temperatures. Air-plant economizer-only hours rise from 4,334 to 5,801.
+- **Chiller energy falls 41%** for a 37% drop in IT energy. At constant flow, a smaller load means cooler return water, so the economizer HX carries the whole load at warmer outdoor temperatures. CRAH-plant economizer-only hours rise from 4,334 to 5,801.
 - **PUE rises at part load** (1.064 to 1.082) because fans and pumps stay at design flow: 565 MWh of fixed load spread over less IT energy. These runs use constant flow, so this rise is an upper bound. With `energyplus.variable_speed`, fan and pump power follows the load (see the 90.4 MLC section).
 
 ### Profile sweep

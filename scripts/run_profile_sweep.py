@@ -93,8 +93,8 @@ def main(argv: list[str]) -> int:
             crah_cdu_mwh=ep.crah_fan_and_cdu_pump_kwh / 1000,
             cooling_mwh=ep.cooling_kwh / 1000, electrical_loss_mwh=ep.electrical_loss_kwh / 1000,
             pue_with_losses=ep.pue_with_losses,
-            liquid_econ_only_h=plants["Liquid"].economizer_only_h if "Liquid" in plants else "",
-            air_econ_only_h=plants["Air"].economizer_only_h if "Air" in plants else "",
+            cdu_econ_only_h=plants["CDU"].economizer_only_h if "CDU" in plants else "",
+            crah_econ_only_h=plants["CRAH"].economizer_only_h if "CRAH" in plants else "",
             hours_above_setpoint=max(p.hours_above_setpoint for p in ep.plants),
             warnings=ep.warnings, severe=ep.severe,
         )

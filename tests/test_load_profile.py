@@ -1,7 +1,7 @@
 """IT load profile tests: CSV input, the EnergyPlus schedules it drives, and an end-to-end run.
 
 Project from test_eplus.make: 2000 kW IT, 70% liquid -> liquid 1400 kW, air 600 kW.
-  Liquid plant fixed heat = CDU pumps 9,569.4 W; air plant fixed heat = CRAH fans 34,515.2 W.
+  CDU plant fixed heat = CDU pumps 9,569.4 W; CRAH plant fixed heat = CRAH fans 34,515.2 W.
 Profile used here: 0.5 for the first 4380 hours, 1.0 for the last 4380 (mean 0.75).
 """
 import importlib.util
@@ -76,22 +76,22 @@ def test_plant_load_scales_it_heat_not_fan_and_pump_heat(tmp_path):
 def test_schedule_files_and_model_use_the_profile(tmp_path):
     p, r = with_profile(tmp_path)
     files = schedule_files(p, r)
-    assert set(files) == {"economizer_liquid.csv", "economizer_air.csv", "load_liquid.csv", "load_air.csv",
+    assert set(files) == {"economizer_cdu.csv", "economizer_crah.csv", "load_cdu.csv", "load_crah.csv",
                           "it_equipment.csv", "crah_fans.csv", "cdu_pumps.csv"}
     assert files["it_equipment.csv"].splitlines()[0] == "0.500000"
-    load = [float(x) for x in files["load_liquid.csv"].splitlines()]
+    load = [float(x) for x in files["load_cdu.csv"].splitlines()]
     assert len(load) == 8760 and load[0] == pytest.approx(-709_569.4, abs=0.1)  # negative = cooling load
     m = build_model(p, r, tmp_path)
-    assert "Liquid Load" not in m.get("Schedule:Constant", {})
-    assert m["Schedule:File"]["Liquid Load"]["file_name"].endswith("load_liquid.csv")
+    assert "CDU Load" not in m.get("Schedule:Constant", {})
+    assert m["Schedule:File"]["CDU Load"]["file_name"].endswith("load_cdu.csv")
     assert m["Exterior:FuelEquipment"]["IT Equipment"]["schedule_name"] == "IT Equipment Fraction"
     # Chiller still sized at the design load, not the profile's peak or mean.
     base = tmp_path / "base"
     base.mkdir()
     p0, r0 = make(base)
     m0 = build_model(p0, r0, base)
-    assert (m["Chiller:Electric:EIR"]["Liquid Chiller"]["reference_capacity"]
-            == pytest.approx(m0["Chiller:Electric:EIR"]["Liquid Chiller"]["reference_capacity"]))
+    assert (m["Chiller:Electric:EIR"]["CDU Chiller"]["reference_capacity"]
+            == pytest.approx(m0["Chiller:Electric:EIR"]["CDU Chiller"]["reference_capacity"]))
 
 
 @pytest.mark.skipif(importlib.util.find_spec("shape_maker") is None, reason="shape_maker not installed")

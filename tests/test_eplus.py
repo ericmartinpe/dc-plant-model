@@ -56,10 +56,10 @@ def test_parasitics(tmp_path):
 def test_plant_loads_include_fan_and_pump_heat(tmp_path):
     p, r = make(tmp_path)
     specs = {s.key: s for s in plant_specs(p, r)}
-    assert specs["Liquid"].load_w == pytest.approx(1_400_000 + 9569.4, rel=1e-6)
-    assert specs["Liquid"].supply_c == 32 and specs["Liquid"].delta_t_k == 10
-    assert specs["Air"].load_w == pytest.approx(600_000 + 34515.2, rel=1e-6)
-    assert specs["Air"].supply_c == 18 and specs["Air"].delta_t_k == 6
+    assert specs["CDU"].load_w == pytest.approx(1_400_000 + 9569.4, rel=1e-6)
+    assert specs["CDU"].supply_c == 32 and specs["CDU"].delta_t_k == 10
+    assert specs["CRAH"].load_w == pytest.approx(600_000 + 34515.2, rel=1e-6)
+    assert specs["CRAH"].supply_c == 18 and specs["CRAH"].delta_t_k == 6
 
 
 def test_single_plant_without_chw(tmp_path):
@@ -69,27 +69,27 @@ def test_single_plant_without_chw(tmp_path):
     assert specs[0].load_w == pytest.approx(2_000_000 + 9569.4 + 34515.2, rel=1e-6)
 
 
-def test_air_only_has_no_liquid_plant(tmp_path):
+def test_air_only_has_no_cdu_plant(tmp_path):
     p, r = make(tmp_path, capture=0.0)
-    assert [s.key for s in plant_specs(p, r)] == ["Air"]
+    assert [s.key for s in plant_specs(p, r)] == ["CRAH"]
 
 
 def test_economizer_lockout_schedule(tmp_path):
     p, r = make(tmp_path)
     liquid, air = plant_specs(p, r)
-    # Liquid: enabled when OA <= 32 + 10 - 2 - 5 = 35 C. Synthetic year: 35 hours at 41-42 C, rest 20 C.
+    # CDU plant: enabled when OA <= 32 + 10 - 2 - 5 = 35 C. Synthetic year: 35 hours at 41-42 C, rest 20 C.
     assert sum(economizer_schedule(p, liquid)) == 8725
-    # Air: enabled when OA <= 18 + 6 - 2 - 5 = 17 C. Every synthetic hour is 20 C or warmer -> 0.
+    # CRAH plant: enabled when OA <= 18 + 6 - 2 - 5 = 17 C. Every synthetic hour is 20 C or warmer -> 0.
     assert sum(economizer_schedule(p, air)) == 0
     files = schedule_files(p, r)
-    assert {"economizer_liquid.csv", "economizer_air.csv"} <= set(files)
-    assert len(files["economizer_liquid.csv"].splitlines()) == 8760
+    assert {"economizer_cdu.csv", "economizer_crah.csv"} <= set(files)
+    assert len(files["economizer_cdu.csv"].splitlines()) == 8760
 
 
 def test_hx_ua_from_approach(tmp_path):
     p, r = make(tmp_path)
     m = build_model(p, r, tmp_path)
-    hx = m["HeatExchanger:FluidToFluid"]["Liquid Economizer HX"]
+    hx = m["HeatExchanger:FluidToFluid"]["CDU Economizer HX"]
     # Balanced counterflow, NTU = dT / approach = 10 / 2 = 5.
     # UA = 5 * m_dot * cp; m_dot = 1,409,569.4 W / (4180 * 10) = 33.7218 kg/s -> UA = 704,785 W/K
     assert hx["heat_exchanger_u_factor_times_area_value"] == pytest.approx(704_785, rel=1e-4)
@@ -99,8 +99,8 @@ def test_load_sign_is_cooling(tmp_path):
     p, r = make(tmp_path)
     m = build_model(p, r, tmp_path)
     # LoadProfile:Plant: negative = cooling load on the loop (I/O Reference 1.38.1.1.4).
-    assert m["Schedule:File"]["Liquid Load"]["file_name"].endswith("load_liquid.csv")
-    assert all(float(v) < 0 for v in schedule_files(p, r)["load_liquid.csv"].splitlines())
+    assert m["Schedule:File"]["CDU Load"]["file_name"].endswith("load_cdu.csv")
+    assert all(float(v) < 0 for v in schedule_files(p, r)["load_cdu.csv"].splitlines())
 
 
 def test_biquad_clamps_inputs_and_output():
@@ -142,9 +142,9 @@ def test_energyplus_run_holds_setpoints(tmp_path):
     assert res.it_kwh == pytest.approx(2000 * 8760, rel=1e-6)  # constant 2000 kW for a year
     for plant in res.plants:  # chillers are sized for the hottest hour (42 C), so setpoints always hold
         assert plant.hours_above_setpoint == 0
-    # Synthetic year: 20 C almost always. Liquid plant: dry cooler makes 25 C water at full load when
+    # Synthetic year: 20 C almost always. CDU plant: dry cooler makes 25 C water at full load when
     # OA <= 25 C, so the HX carries the load in the 8725 hours at 20 C. 35 hot hours need the chiller.
-    liquid = next(pl for pl in res.plants if pl.key == "Liquid")
+    liquid = next(pl for pl in res.plants if pl.key == "CDU")
     assert liquid.max_supply_c == pytest.approx(32.0, abs=0.1)
     assert liquid.economizer_only_h == pytest.approx(8725, abs=5)
     assert res.pue > 1.0

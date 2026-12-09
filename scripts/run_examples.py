@@ -29,12 +29,12 @@ def main(argv: list[str]) -> int:
             f"{project.load_profile.mean:.0%}" if project.load_profile else "100%", f"{project.site.design_db_c:.1f}",
             f"{ep.pue:.3f}", f"{ep.chiller_kwh / 1000:,.0f}", f"{ep.dry_cooler_fan_kwh / 1000:,.0f}",
             f"{ep.pumps_kwh / 1000:,.0f}", f"{ep.crah_fan_and_cdu_pump_kwh / 1000:,.0f}",
-            f"{econ['Liquid']:,}" if "Liquid" in econ else "-", f"{econ.get('Air', 0):,}" if "Air" in econ else "-",
+            f"{econ['CDU']:,}" if "CDU" in econ else "-", f"{econ['CRAH']:,}" if "CRAH" in econ else "-",
             str(max(p.hours_above_setpoint for p in ep.plants)), f"{ep.warnings}/{ep.severe}",
         ))
         print(f"done: {path.name}", file=sys.stderr)
     header = ("Case", "Liquid", "Mean IT load", "Design DB (C)", "PUE (cooling only)", "Chillers (MWh)", "Dry cooler fans (MWh)",
-              "Plant pumps (MWh)", "CRAH fans + CDU pumps (MWh)", "Liquid econ-only (h)", "Air econ-only (h)",
+              "Plant pumps (MWh)", "CRAH fans + CDU pumps (MWh)", "CDU plant econ-only (h)", "CRAH plant econ-only (h)",
               "Hours above setpoint", "E+ warnings/severe")
     print("| " + " | ".join(header) + " |")
     print("|" + "---|" * len(header))

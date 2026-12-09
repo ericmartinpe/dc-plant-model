@@ -8,7 +8,7 @@ Electrical losses (project.electrical), following the two segments of the ASHRAE
   Distribution loss = P (1/eta_d - 1); UPS loss = P / eta_d (1/eta_u - 1).
   Efficiencies are interpolated linearly between the given load points and held constant outside them.
   The loss heat goes to the air side: UPS rooms, PDUs and branch wiring are air-cooled. It is added to
-  the Air plant, or to the Facility plant when there is one plant for all heat.
+  the CRAH plant, or to the Facility plant when there is one plant for all heat.
 
 Fans and pumps:
   Without energyplus.variable_speed, CRAH fans, CDU pumps and plant pumps run at design flow every hour.
