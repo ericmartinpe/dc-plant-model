@@ -41,8 +41,8 @@ from dcplant.load_profile import LoadProfile  # noqa: E402
 from dcplant.sizing import size_project  # noqa: E402
 
 LEVELS = (0.25, 0.50, 0.75, 1.00)
-DEFAULT = ("seattle_70pct_liquid", "seattle_air_only", "buffalo_70pct_liquid", "buffalo_air_only",
-           "phoenix_70pct_liquid", "phoenix_air_only")
+DEFAULT = ("san_francisco_70pct_liquid", "san_francisco_air_only", "chicago_70pct_liquid", "chicago_air_only",
+           "tampa_70pct_liquid", "tampa_air_only")
 VARIANTS = ("base", "VS", "losses", "VS+losses")
 
 

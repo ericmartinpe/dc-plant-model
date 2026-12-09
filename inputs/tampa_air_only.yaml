@@ -1,10 +1,10 @@
-# Example input: 40 racks at 50 kW, all heat to air (no liquid cooling), Phoenix.
-# Site weather is read from the EPW file (path relative to this file). Source: TMY3, energyplus.net.
+# Example input: 40 racks at 50 kW, all heat to air (no liquid cooling), Tampa.
+# Site weather: a TMY3 file that ships with EnergyPlus 25.2, found in its WeatherData folder (see README).
 # Values marked "assumption" are design choices for this example, not measured or vendor data.
-name: Phoenix 2 MW hall, air only
+name: Tampa 2 MW hall, air only
 
 site:
-  epw: ../weather/USA_AZ_Phoenix.epw
+  epw: USA_FL_Tampa.Intl.AP.722110_TMY3.epw
 
 it:
   racks: 40

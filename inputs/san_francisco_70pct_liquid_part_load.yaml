@@ -1,10 +1,10 @@
-# Example input: same as seattle_70pct_liquid.yaml, with a part-load IT profile instead of 100% all year.
-# Site weather is read from the EPW file (path relative to this file). Source: TMY3, energyplus.net.
+# Example input: same as san_francisco_70pct_liquid.yaml, with a part-load IT profile instead of 100% all year.
+# Site weather: a TMY3 file that ships with EnergyPlus 25.2, found in its WeatherData folder (see README).
 # Values marked "assumption" are design choices for this example, not measured or vendor data.
-name: Seattle 2 MW hall, 70% liquid, part load
+name: San Francisco 2 MW hall, 70% liquid, part load
 
 site:
-  epw: ../weather/USA_WA_Seattle.epw
+  epw: USA_CA_San.Francisco.Intl.AP.724940_TMY3.epw
 
 it:
   racks: 40

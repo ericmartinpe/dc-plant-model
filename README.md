@@ -23,23 +23,33 @@ python scripts/plot_results.py                       # charts in docs/img from t
 pytest
 ```
 
-The EnergyPlus run needs EnergyPlus 25.2. The program looks for it at `--engine`, then `$ENERGYPLUS_EXE`, then the default install path (`C:\EnergyPlusV25-2-0\energyplus.exe` on Windows). The end-to-end test is skipped if EnergyPlus is not found.
+The EnergyPlus run needs EnergyPlus 25.2. The program looks for it at `--engine`, then `$ENERGYPLUS_EXE`, then the default install path for the operating system:
+
+| OS | Default install |
+|---|---|
+| Windows | `C:\EnergyPlusV25-2-0` |
+| macOS | `/Applications/EnergyPlus-25-2-0` |
+| Linux | `/usr/local/EnergyPlus-25-2-0` |
+
+The end-to-end test is skipped if EnergyPlus is not found.
 
 ### Weather files
 
-The examples read TMY3 EPW files from `weather/`, which is not committed. Download them from the EnergyPlus weather site (`https://energyplus-weather.s3.amazonaws.com/north_and_central_america_wmo_region_4/USA/...`) and save them with these names:
+The examples use TMY3 files that ship with EnergyPlus 25.2, in the `WeatherData` folder of the install, so there is nothing to download:
 
-| File in `weather/` | Source file |
-|---|---|
-| `USA_WA_Seattle.epw` | `WA/USA_WA_Seattle-Tacoma.Intl.AP.727930_TMY3/USA_WA_Seattle-Tacoma.Intl.AP.727930_TMY3.epw` |
-| `USA_NY_Buffalo.epw` | `NY/USA_NY_Buffalo-Greater.Buffalo.Intl.AP.725280_TMY3/USA_NY_Buffalo-Greater.Buffalo.Intl.AP.725280_TMY3.epw` |
-| `USA_AZ_Phoenix.epw` | `AZ/USA_AZ_Phoenix-Sky.Harbor.Intl.AP.722780_TMY3/USA_AZ_Phoenix-Sky.Harbor.Intl.AP.722780_TMY3.epw` |
+| Example | Weather file | ASHRAE 169 climate zone |
+|---|---|---|
+| San Francisco | `USA_CA_San.Francisco.Intl.AP.724940_TMY3.epw` | 3C |
+| Chicago | `USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw` | 5A |
+| Tampa | `USA_FL_Tampa.Intl.AP.722110_TMY3.epw` | 2A |
+
+`site.epw` takes an absolute path, or a file name or relative path. A relative one is looked up next to the input file first, then in the `WeatherData` folder next to the EnergyPlus executable (from `$ENERGYPLUS_EXE` if set, else the default install above). To use another climate, give the path to any EPW file.
 
 ## Inputs
 
 See `inputs/example.yaml`. Values marked "assumption" there are example design choices, not vendor data. Change them for a real project.
 
-- `site.epw`: the weather file, relative to the YAML file. The design dry-bulb is read from it. (`site.design_db_c` can be given instead, but then economizer hours and the EnergyPlus run are not available.)
+- `site.epw`: the weather file (see Weather files above for how it is found). The design dry-bulb is read from it. (`site.design_db_c` can be given instead, but then economizer hours and the EnergyPlus run are not available.)
 - `it`: racks, kW per rack, liquid-capture fraction.
 - `liquid_loop`: technology cooling system (TCS) supply temperature and ΔT, CDU capacity, CDU approach, header velocity and length.
 - `air`: CRAH air ΔT and, optionally, the CRAH chilled-water supply temperature `chw_supply_c`. If it is set, the liquid heat and the air heat are served by two plants at two water temperatures. If not, all heat goes to one plant at the facility supply temperature.
@@ -59,7 +69,7 @@ Each equation is in `dcplant/sizing.py`, `dcplant/pipes.py` and `dcplant/weather
 2. **Flows.** Q = ṁ · cp · ΔT, with fixed water properties (cp = 4.18 kJ/kg·K, ρ = 1000 kg/m³) and fixed air properties (cp = 1.006 kJ/kg·K, ρ = 1.2 kg/m³, sea level).
 3. **CDUs.** N = ⌈liquid kW ÷ CDU capacity⌉, installed = N + 1. CDU capacity is an input, not a catalog value.
 4. **Liquid header.** Smallest Schedule 40 pipe whose velocity at the flow is at or below the target (default 2 m/s). Pressure drop by Darcy-Weisbach, with the Swamee-Jain friction factor for commercial steel (ε = 0.045 mm).
-5. **Design dry-bulb.** The ASHRAE 0.4% cooling dry-bulb printed in the EPW header. The 0.4% value computed from the hourly data (35th-highest hour) is kept as a cross-check only: TMY files trim extremes, so it runs low (Seattle: 28.3 °C hourly vs. 29.4 °C ASHRAE).
+5. **Design dry-bulb.** The ASHRAE 0.4% cooling dry-bulb printed in the EPW header. The 0.4% value computed from the hourly data (35th-highest hour) is kept as a cross-check only: TMY files trim extremes, so it runs low (San Francisco: 27.2 °C hourly vs. 28.3 °C ASHRAE).
 6. **Heat rejection.** A dry cooler works when design dry-bulb + approach ≤ the water supply temperature. If not, the report flags a chiller and estimates its electric draw at the input COP. Economizer hours = hours with ambient ≤ supply − approach.
 
 ## Method: EnergyPlus model
@@ -90,27 +100,27 @@ Real output from `python scripts/run_examples.py` (EnergyPlus 25.2, TMY3 weather
 
 | Case | Liquid | Design DB (°C) | PUE (cooling only) | Chillers (MWh) | Dry cooler fans (MWh) | Plant pumps (MWh) | CRAH fans + CDU pumps (MWh) | CDU plant economizer-only (h) | CRAH plant economizer-only (h) |
 |---|---|---|---|---|---|---|---|---|---|
-| Seattle | 70% | 29.4 | 1.064 | 440 | 112 | 179 | 386 | 8,607 | 4,334 |
-| Seattle | 0% | 29.4 | 1.161 | 1,432 | 136 | 245 | 1,008 | – | 4,334 |
-| Buffalo | 70% | 30.3 | 1.071 | 588 | 100 | 176 | 386 | 8,355 | 4,749 |
-| Buffalo | 0% | 30.3 | 1.184 | 1,878 | 98 | 235 | 1,008 | – | 4,749 |
-| Phoenix | 70% | 43.4 | 1.179 | 2,493 | 104 | 156 | 386 | 4,656 | 912 |
-| Phoenix | 0% | 43.4 | 1.340 | 4,699 | 53 | 188 | 1,008 | – | 912 |
+| San Francisco | 70% | 28.3 | 1.072 | 567 | 122 | 178 | 386 | 8,672 | 1,929 |
+| San Francisco | 0% | 28.3 | 1.187 | 1,874 | 153 | 244 | 1,008 | – | 1,929 |
+| Chicago | 70% | 33.3 | 1.079 | 730 | 101 | 174 | 386 | 7,916 | 4,413 |
+| Chicago | 0% | 33.3 | 1.201 | 2,192 | 88 | 229 | 1,008 | – | 4,413 |
+| Tampa | 70% | 33.6 | 1.142 | 1,815 | 119 | 159 | 386 | 5,496 | 507 |
+| Tampa | 0% | 33.6 | 1.356 | 5,015 | 35 | 178 | 1,008 | – | 507 |
 
 In every case both plants held their supply setpoint in all 8,760 hours, and EnergyPlus reported no severe errors.
 
 Checks on these results:
 
 - **PUE falls with liquid capture in every climate**, mostly because the 32 °C facility water can be made by a dry cooler most of the year, while 18 °C chilled water needs the chiller whenever OA is above about 11 °C.
-- **PUE rises as economizer hours fall:** Seattle < Buffalo < Phoenix.
-- **Economizer hours match a hand count.** Economizer-only hours should be close to the hours with OA ≤ supply − HX approach − dry-cooler approach. Seattle liquid: 8,613 h by hand (OA ≤ 25 °C) vs. 8,607 h simulated. Seattle air: 4,294 h by hand (OA ≤ 11 °C) vs. 4,334 h simulated.
+- **PUE rises from San Francisco to Chicago to Tampa.** San Francisco is mild all year but rarely below 11 °C, so its CRAH plant has fewer economizer-only hours than Chicago's; its 32 °C liquid loop is on economizer almost all year. Tampa is warm and humid, and neither loop gets many economizer hours.
+- **Economizer hours match a hand count.** Economizer-only hours should be close to the hours with OA ≤ supply − HX approach − dry-cooler approach. San Francisco liquid: 8,685 h by hand (OA ≤ 25 °C) vs. 8,672 h simulated. San Francisco air: 1,872 h by hand (OA ≤ 11 °C) vs. 1,929 h simulated.
 - **CRAH fan energy matches by hand.** Air only: 2,000 kW / (1.006 × 12) / 1.2 = 138 m³/s; × 500 Pa / 0.6 = 115 kW; × 8,760 h = 1,008 MWh.
 
-The Seattle and Buffalo runs print one informational EnergyPlus warning many times: the CRAH-plant chiller sees outdoor air below 0 °C. It is trimming a numerical residual below 0.1% of the load. In Buffalo that is 0.43 MWh of the 588 MWh chiller total.
+The Chicago and Tampa runs print one informational EnergyPlus warning many times: the CRAH-plant chiller sees outdoor air below 0 °C. It is trimming a numerical residual below 0.1% of the load. In Chicago that is 0.43 MWh of the 730 MWh chiller total with liquid cooling, and 1.45 of 2,192 MWh air only.
 
 ## Part-load IT profile
 
-`inputs/seattle_70pct_liquid_part_load.yaml` is the Seattle 70% liquid case with an hourly IT profile from LBNL's [shape_maker](https://github.com/LBNL-DataCenter-CoE/shape_maker). The `business_high_diurnal` shape was generated with `l0` 0.6 and seed 42, and the resulting CSV is committed in `inputs/profiles/`. Its hourly fraction runs from 0.54 to 0.87, with a mean of 0.63. The shape is an assumption chosen to show part-load effects, not data from a real site.
+`inputs/san_francisco_70pct_liquid_part_load.yaml` is the San Francisco 70% liquid case with an hourly IT profile from LBNL's [shape_maker](https://github.com/LBNL-DataCenter-CoE/shape_maker). The `business_high_diurnal` shape was generated with `l0` 0.6 and seed 42, and the resulting CSV is committed in `inputs/profiles/`. Its hourly fraction runs from 0.54 to 0.87, with a mean of 0.63. The shape is an assumption chosen to show part-load effects, not data from a real site.
 
 How shape_maker builds a profile (from its source, `shape_maker/load_shapes.py`):
 - **Base and target:** `l0` is the target annual mean load. shape_maker lowers the overnight base load so the peaks bring the mean back up to about `l0`. In practice the mean lands 0–5% above `l0`: at `l0` 0.6, flat averages 0.600 and business high diurnal 0.631.
@@ -129,29 +139,29 @@ To make another profile, install shape_maker (`pip install -e ".[profiles]"`) an
 
 | Case | Mean IT load | PUE (cooling only) | IT (MWh) | Chillers (MWh) | Dry cooler fans (MWh) | Plant pumps (MWh) | CRAH fans + CDU pumps (MWh) | CDU plant economizer-only (h) | CRAH plant economizer-only (h) |
 |---|---|---|---|---|---|---|---|---|---|
-| Seattle, 70% liquid | 100% | 1.064 | 17,520 | 440 | 112 | 179 | 386 | 8,607 | 4,334 |
-| Seattle, 70% liquid, part load | 63% | 1.082 | 11,064 | 259 | 88 | 179 | 386 | 8,682 | 5,801 |
+| San Francisco, 70% liquid | 100% | 1.072 | 17,520 | 567 | 122 | 178 | 386 | 8,672 | 1,929 |
+| San Francisco, 70% liquid, part load | 63% | 1.089 | 11,064 | 321 | 99 | 178 | 386 | 8,725 | 4,438 |
 
 Both plants held setpoint in all 8,760 hours, with no EnergyPlus warnings or severe errors.
 
 - **IT energy matches the profile:** 2,000 kW × 0.6315 mean × 8,760 h = 11,064 MWh.
-- **Chiller energy falls 41%** for a 37% drop in IT energy. At constant flow, a smaller load means cooler return water, so the economizer HX carries the whole load at warmer outdoor temperatures. CRAH-plant economizer-only hours rise from 4,334 to 5,801.
-- **PUE rises at part load** (1.064 to 1.082) because fans and pumps stay at design flow: 565 MWh of fixed load spread over less IT energy. These runs use constant flow, so this rise is an upper bound. With `energyplus.variable_speed`, fan and pump power follows the load (see the 90.4 MLC section).
+- **Chiller energy falls 43%** for a 37% drop in IT energy. At constant flow, a smaller load means cooler return water, so the economizer HX carries the whole load at warmer outdoor temperatures. CRAH-plant economizer-only hours rise from 1,929 to 4,438.
+- **PUE rises at part load** (1.072 to 1.089) because fans and pumps stay at design flow: 564 MWh of fixed load spread over less IT energy. These runs use constant flow, so this rise is an upper bound. With `energyplus.variable_speed`, fan and pump power follows the load (see the 90.4 MLC section).
 
 ### Profile sweep
 
 `python scripts/run_profile_sweep.py` runs 106 year-long cases into `runs/sweep/summary.csv`:
 - **Main matrix:** all five shape_maker diurnal styles × `l0` 0.4, 0.6 and 0.8 × the six example cases.
 - **Baselines:** the six cases at constant 100% IT.
-- **Noise and seed checks:** five more runs each, Seattle 70% liquid.
+- **Noise and seed checks:** five more runs each, San Francisco 70% liquid.
 
 All runs use constant-flow fans and pumps.
 
 ![Cooling-only PUE vs mean IT load](docs/img/pue_vs_mean_load.svg)
 
-- **Mean IT load sets the PUE.** Within one case and `l0`, the five load shapes differ by at most 0.009 in PUE (Phoenix air only, `l0` 0.4).
-- **PUE rises as the load falls.** For example, Seattle air only goes from 1.161 at 100% load to about 1.26 at a 40% mean, because the fixed fan and pump power is spread over less IT energy.
-- **Noise level and random seed barely matter.** Each changes PUE by 0.002 or less.
+- **Mean IT load sets the PUE.** Within one case and `l0`, the five load shapes differ by at most 0.010 in PUE (Tampa air only, `l0` 0.4).
+- **PUE rises as the load falls.** For example, San Francisco air only goes from 1.187 at 100% load to about 1.27 at a 40% mean, because the fixed fan and pump power is spread over less IT energy.
+- **Noise level and random seed barely matter.** Each changes PUE by less than 0.0001.
 
 ## ASHRAE 90.4 annualized MLC (screening)
 
@@ -159,22 +169,22 @@ All runs use constant-flow fans and pumps.
 
 | Case | Base | + variable speed | + UPS and distribution losses | Both |
 |---|---|---|---|---|
-| Seattle, 70% liquid | 0.083 | 0.055 | 0.106 | 0.071 |
-| Seattle, air only | 0.201 | 0.135 | 0.225 | 0.151 |
-| Buffalo, 70% liquid | 0.091 | 0.064 | 0.118 | 0.082 |
-| Buffalo, air only | 0.227 | 0.161 | 0.254 | 0.179 |
-| Phoenix, 70% liquid | 0.201 | 0.166 | 0.246 | 0.201 |
-| Phoenix, air only | 0.387 | 0.312 | 0.432 | 0.348 |
+| San Francisco, 70% liquid | 0.089 | 0.061 | 0.115 | 0.078 |
+| San Francisco, air only | 0.222 | 0.153 | 0.249 | 0.171 |
+| Chicago, 70% liquid | 0.099 | 0.071 | 0.128 | 0.091 |
+| Chicago, air only | 0.245 | 0.178 | 0.274 | 0.198 |
+| Tampa, 70% liquid | 0.161 | 0.128 | 0.208 | 0.165 |
+| Tampa, air only | 0.405 | 0.330 | 0.452 | 0.367 |
 
 ![Annualized MLC by case](docs/img/mlc_by_case.svg)
 
-The chart shows the "both" column. Add a city's process cooling limit from Table 6.5 with `python scripts/plot_results.py --limit seattle=X ...`. `--reuse` reads finished runs instead of running them again. The script also writes `runs/mlc/summary.csv`.
+The chart shows the "both" column. Add a city's process cooling limit from Table 6.5 with `python scripts/plot_results.py --limit san_francisco=X ...`. `--reuse` reads finished runs instead of running them again. The script also writes `runs/mlc/summary.csv`.
 
 All 96 runs held their plant setpoints in every hour with no severe errors. Two things this does not establish:
 - **Compliance.** This is not a 90.4 compliance calculation.
 - **Rack inlet conditions.** 90.4 Section 6.5.2(e) requires rack inlet conditions inside the recommended envelope for more than 8,460 h. There is no room air model, so this is not checked.
 
-The chiller curves are clamped at 10 °C leaving water (see Limitations). That is the largest remaining conservatism for the chiller-heavy Phoenix cases.
+The chiller curves are clamped at 10 °C leaving water (see Limitations). That is the largest remaining conservatism for the chiller-heavy Tampa cases.
 
 ## Limitations
 

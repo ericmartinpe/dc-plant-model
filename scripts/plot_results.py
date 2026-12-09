@@ -1,6 +1,6 @@
 """Draw SVG charts of the shape_maker load profiles, the profile sweep and the 90.4 MLC screening.
 
-Usage: python scripts/plot_results.py [--out docs/img] [--limit seattle=X --limit buffalo=Y ...]
+Usage: python scripts/plot_results.py [--out docs/img] [--limit san_francisco=X --limit chicago=Y ...]
 
 Reads runs/sweep/ (scripts/run_profile_sweep.py) and runs/mlc/summary.csv
 (scripts/annualized_mlc.py) and writes:
@@ -22,7 +22,12 @@ from datetime import date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CITIES = ("seattle", "buffalo", "phoenix")
+CITIES = ("san_francisco", "chicago", "tampa")
+def city_name(city: str) -> str:
+    """Display name for a city key, e.g. san_francisco -> San Francisco."""
+    return city.replace("_", " ").title()
+
+
 COOLING = {"70pct_liquid": ("liquid", "70% liquid capture"), "air_only": ("air", "Air only")}
 
 STYLE = """  <style>
@@ -135,7 +140,7 @@ def sweep_chart(rows: list[dict]) -> str:
             return x0 + 6 + (panel_w - 12) * (f - 0.4) / 0.6
 
         body.append(f'<text class="ink group" x="{x0 + panel_w / 2:.1f}" y="{top - 6}" text-anchor="middle">'
-                    f'{city.title()}</text>')
+                    f'{city_name(city)}</text>')
         body.append(f'<line class="axis" x1="{x0}" y1="{top + panel_h}" x2="{x0 + panel_w:.1f}" y2="{top + panel_h}"/>')
         for f in (0.4, 0.7, 1.0):
             body.append(f'<text class="ink2" x="{px(f):.1f}" y="{top + panel_h + 17}" text-anchor="middle">{f:.0%}</text>')
@@ -143,7 +148,7 @@ def sweep_chart(rows: list[dict]) -> str:
             for r in sorted((r for r in rows if r["city"] == city and r["cooling"] == cooling),
                             key=lambda r: float(r["mean_it"])):
                 m, p = float(r["mean_it"]), float(r["pue"])
-                tip = f'{city.title()}, {label.lower()}, {r["style"].replace("_", " ")}: mean IT {m:.0%}, PUE {p:.3f}'
+                tip = f'{city_name(city)}, {label.lower()}, {r["style"].replace("_", " ")}: mean IT {m:.0%}, PUE {p:.3f}'
                 body.append(f'<circle class="{cls} dot" cx="{px(m):.1f}" cy="{py(p):.1f}" r="5"><title>{tip}</title></circle>')
     body.append(f'<text class="ink2" x="{left + (w - 20 - left) / 2:.1f}" y="{h - 14}" text-anchor="middle">'
                 'Mean IT load (fraction of design); each dot is one year-long run</text>')
@@ -151,7 +156,7 @@ def sweep_chart(rows: list[dict]) -> str:
     hi = {(c, k): max(float(r["pue"]) for r in rows if r["city"] == c and r["cooling"] == k) for c in CITIES for k in COOLING}
     desc = ("Cooling-only PUE from EnergyPlus for shape_maker IT load profiles with mean load 40% to 100%, "
             "fans and pumps at constant flow. PUE rises as mean load falls. "
-            + "; ".join(f"{c.title()} {COOLING[k][1].lower()} {lo[(c, k)]:.3f} to {hi[(c, k)]:.3f}"
+            + "; ".join(f"{city_name(c)} {COOLING[k][1].lower()} {lo[(c, k)]:.3f} to {hi[(c, k)]:.3f}"
                         for c in CITIES for k in COOLING) + ".")
     return svg(w, h, "Cooling-only PUE vs mean IT load", desc, body)
 
@@ -159,7 +164,7 @@ def sweep_chart(rows: list[dict]) -> str:
 def mlc_chart(rows: list[dict], limits: dict[str, float]) -> str:
     """Horizontal bars of the VS+losses MLC per case, grouped by city, with the city's limit line."""
     rows = {r["case"]: float(r["mlc"]) for r in rows if r["variant"] == "VS+losses"}
-    w, left, right, top, bar_h, row_gap, group_gap = 640, 90, 60, 86, 18, 4, 30
+    w, left, right, top, bar_h, row_gap, group_gap = 640, 120, 60, 86, 18, 4, 30
     x_max = 0.40
 
     def px(v: float) -> float:
@@ -182,25 +187,25 @@ def mlc_chart(rows: list[dict], limits: dict[str, float]) -> str:
     parts = []
     for i, city in enumerate(CITIES):
         y = top + i * (group_h + group_gap)
-        body.append(f'<text class="ink group" x="{left - 10}" y="{y + group_h / 2 + 5:.1f}" text-anchor="end">{city.title()}</text>')
+        body.append(f'<text class="ink group" x="{left - 10}" y="{y + group_h / 2 + 5:.1f}" text-anchor="end">{city_name(city)}</text>')
         for j, (cooling, (cls, label)) in enumerate(COOLING.items()):
             v = rows[f"{city}_{cooling}"]
             yb = y + j * (bar_h + row_gap)
-            body.append(bar(cls, px(0), px(v), yb, bar_h, f"{city.title()}, {label.lower()}: MLC {v:.3f}"))
+            body.append(bar(cls, px(0), px(v), yb, bar_h, f"{city_name(city)}, {label.lower()}: MLC {v:.3f}"))
             lx = px(v) + 6
             if city in limits and px(v) - 4 < px(limits[city]) < px(v) + 44:
                 lx = px(limits[city]) + 6  # keep the value label clear of the limit line
             body.append(f'<text class="ink" x="{lx:.1f}" y="{yb + 13:.1f}">{v:.3f}</text>')
-            parts.append(f"{city.title()} {label.lower()} {v:.3f}")
+            parts.append(f"{city_name(city)} {label.lower()} {v:.3f}")
         if city in limits:
             lx = px(limits[city])
             body.append(f'<line class="limit" x1="{lx:.1f}" y1="{y - 4}" x2="{lx:.1f}" y2="{y + group_h + 4}">'
-                        f'<title>{city.title()} limit {limits[city]:.2f}</title></line>')
+                        f'<title>{city_name(city)} limit {limits[city]:.2f}</title></line>')
             body.append(f'<text class="ink2" x="{lx:.1f}" y="{y - 8}" text-anchor="middle" font-size="11">'
                         f'limit {limits[city]:.2f}</text>')
     desc = ("Annualized mechanical load component from EnergyPlus, with variable-speed fans and pumps and UPS and "
             "distribution losses at the 90.4 Table 8.6 maximum: " + "; ".join(parts) + "."
-            + (" Process cooling limits: " + ", ".join(f"{c.title()} {v:.2f}" for c, v in limits.items()) + "." if limits else ""))
+            + (" Process cooling limits: " + ", ".join(f"{city_name(c)} {v:.2f}" for c, v in limits.items()) + "." if limits else ""))
     return svg(w, int(h), "Annualized MLC by case", desc, body)
 
 
@@ -222,7 +227,7 @@ def read_profile(run_dir: Path) -> list[float]:
 
 
 def sweep_profile(style: str, noise: str = "low_noise", l0: float = 0.6, seed: int = 42) -> list[float]:
-    return read_profile(ROOT / "runs" / "sweep" / f"seattle_70pct_liquid_{style}_l0{l0}_{noise}_s{seed}")
+    return read_profile(ROOT / "runs" / "sweep" / f"san_francisco_70pct_liquid_{style}_l0{l0}_{noise}_s{seed}")
 
 
 def profile_week_chart() -> str:

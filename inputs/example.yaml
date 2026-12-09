@@ -1,10 +1,10 @@
-# Example input: 40 racks at 50 kW, 70% direct-to-chip liquid capture, Seattle.
-# Site weather is read from the EPW file (path relative to this file). Source: TMY3, energyplus.net.
+# Example input: 40 racks at 50 kW, 70% direct-to-chip liquid capture, San Francisco.
+# Site weather: a TMY3 file that ships with EnergyPlus 25.2, found in its WeatherData folder (see README).
 # Values marked "assumption" are design choices for this example, not measured or vendor data.
 name: Example 2 MW hall, 70% liquid
 
 site:
-  epw: ../weather/USA_WA_Seattle.epw
+  epw: USA_CA_San.Francisco.Intl.AP.724940_TMY3.epw
 
 it:
   racks: 40

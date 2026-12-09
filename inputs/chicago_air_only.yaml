@@ -1,10 +1,10 @@
-# Example input: 40 racks at 50 kW, all heat to air (no liquid cooling), Buffalo.
-# Site weather is read from the EPW file (path relative to this file). Source: TMY3, energyplus.net.
+# Example input: 40 racks at 50 kW, all heat to air (no liquid cooling), Chicago.
+# Site weather: a TMY3 file that ships with EnergyPlus 25.2, found in its WeatherData folder (see README).
 # Values marked "assumption" are design choices for this example, not measured or vendor data.
-name: Buffalo 2 MW hall, air only
+name: Chicago 2 MW hall, air only
 
 site:
-  epw: ../weather/USA_NY_Buffalo.epw
+  epw: USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw
 
 it:
   racks: 40

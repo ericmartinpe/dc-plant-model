@@ -7,8 +7,8 @@ Outputs: runs/sweep/<case>/ (one EnergyPlus run each) and runs/sweep/summary.csv
 Matrix:
   - main:     5 diurnal styles x l0 {0.4, 0.6, 0.8} x 3 climates x {70% liquid, air only}, low noise, seed 42
   - baseline: constant 100% IT for the same 6 cases
-  - noise:    5 styles, high noise, l0 0.6, Seattle 70% liquid
-  - seeds:    business_high_diurnal, l0 0.6, seeds 1-5, Seattle 70% liquid
+  - noise:    5 styles, high noise, l0 0.6, San Francisco 70% liquid
+  - seeds:    business_high_diurnal, l0 0.6, seeds 1-5, San Francisco 70% liquid
 The raw .eso/.mtr files are deleted after each run unless --keep-raw (the CSVs hold the same data).
 """
 from __future__ import annotations
@@ -28,7 +28,7 @@ from dcplant.eplus import simulate  # noqa: E402
 from dcplant.load_profile import DIURNAL_STYLES, generate_shape_maker  # noqa: E402
 from dcplant.sizing import size_project  # noqa: E402
 
-CLIMATES = ("seattle", "buffalo", "phoenix")
+CLIMATES = ("san_francisco", "chicago", "tampa")
 COOLING = {"70pct_liquid": 0.70, "air_only": 0.0}
 LEVELS = (0.4, 0.6, 0.8)
 
@@ -44,10 +44,10 @@ def cases() -> list[dict]:
                     out.append(dict(group="main", city=city, cooling=cool, style=style, l0=l0,
                                     noise="low_noise", seed=42))
     for style in DIURNAL_STYLES:
-        out.append(dict(group="noise", city="seattle", cooling="70pct_liquid", style=style, l0=0.6,
+        out.append(dict(group="noise", city="san_francisco", cooling="70pct_liquid", style=style, l0=0.6,
                         noise="high_noise", seed=42))
     for seed in range(1, 6):
-        out.append(dict(group="seeds", city="seattle", cooling="70pct_liquid", style="business_high_diurnal",
+        out.append(dict(group="seeds", city="san_francisco", cooling="70pct_liquid", style="business_high_diurnal",
                         l0=0.6, noise="low_noise", seed=seed))
     return out
 
