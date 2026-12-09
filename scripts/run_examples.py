@@ -1,6 +1,6 @@
 """Run the EnergyPlus model for every example input and print a Markdown summary table.
 
-Usage: python scripts/run_examples.py [inputs/*.yaml ...]   (default: all inputs except example.yaml)
+Usage: python scripts/run_examples.py [inputs/*.yaml ...]   (default: all inputs except example.yaml and mlc_assumptions.yaml)
 Outputs go to runs/<input name>/. Needs EnergyPlus 25.2 (see dcplant/eplus/run.py for the search order).
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from dcplant.sizing import size_project  # noqa: E402
 
 
 def main(argv: list[str]) -> int:
-    inputs = [Path(a) for a in argv] or sorted(p for p in (ROOT / "inputs").glob("*.yaml") if p.stem != "example")
+    inputs = [Path(a) for a in argv] or sorted(p for p in (ROOT / "inputs").glob("*.yaml") if p.stem not in ("example", "mlc_assumptions"))
     rows = []
     for path in inputs:
         project = load_project(path)
