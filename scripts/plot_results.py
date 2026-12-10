@@ -118,39 +118,43 @@ def read_csv(path: Path) -> list[dict]:
 
 
 def sweep_chart(rows: list[dict]) -> str:
-    """Small multiples: PUE vs mean IT load, one panel per city, liquid and air series."""
+    """Small multiples: PUE vs mean IT load, one full-width panel per city stacked, liquid and air series.
+
+    Panels are stacked rather than side by side so each gets the whole chart width: runs whose mean
+    loads differ by a few percent (e.g. 0.40, 0.41, 0.43) then sit apart instead of on top of each other.
+    """
     rows = [r for r in rows if r["group"] in ("main", "baseline")]
-    w, h, top, panel_h, gap, left = 640, 350, 96, 200, 28, 62
-    panel_w = (w - left - 20 - 2 * gap) / 3
+    w, top, panel_h, gap, left, right = 640, 96, 130, 62, 50, 20
+    h = top + 3 * panel_h + 2 * gap + 54
     y_lo, y_hi = 1.0, 1.5
 
-    def py(v: float) -> float:
-        return top + panel_h * (1 - (v - y_lo) / (y_hi - y_lo))
+    def px(f: float) -> float:
+        return left + 10 + (w - left - right - 20) * (f - 0.4) / 0.6
 
     body = [f'<text class="ink title" x="20" y="28">Cooling-only PUE vs mean IT load, constant-flow fans and pumps</text>',
-            *legend(56)]
-    for k in range(6):
-        v = 1.0 + 0.1 * k
-        body.append(f'<line class="grid" x1="{left}" y1="{py(v):.1f}" x2="{w - 20}" y2="{py(v):.1f}"/>')
-        body.append(f'<text class="ink2" x="{left - 8}" y="{py(v) + 4:.1f}" text-anchor="end">{v:.1f}</text>')
+            *legend(56, left)]
     for i, city in enumerate(CITIES):
-        x0 = left + i * (panel_w + gap)
+        y0 = top + i * (panel_h + gap)
 
-        def px(f: float) -> float:
-            return x0 + 6 + (panel_w - 12) * (f - 0.4) / 0.6
+        def py(v: float) -> float:
+            return y0 + panel_h * (1 - (v - y_lo) / (y_hi - y_lo))
 
-        body.append(f'<text class="ink group" x="{x0 + panel_w / 2:.1f}" y="{top - 6}" text-anchor="middle">'
-                    f'{city_name(city)}</text>')
-        body.append(f'<line class="axis" x1="{x0}" y1="{top + panel_h}" x2="{x0 + panel_w:.1f}" y2="{top + panel_h}"/>')
-        for f in (0.4, 0.7, 1.0):
-            body.append(f'<text class="ink2" x="{px(f):.1f}" y="{top + panel_h + 17}" text-anchor="middle">{f:.0%}</text>')
+        body.append(f'<text class="ink group" x="{left}" y="{y0 - 12}">{city_name(city)}</text>')
+        for k in range(6):
+            v = 1.0 + 0.1 * k
+            body.append(f'<line class="{"axis" if k == 0 else "grid"}" x1="{left}" y1="{py(v):.1f}" '
+                        f'x2="{w - right}" y2="{py(v):.1f}"/>')
+            body.append(f'<text class="ink2" x="{left - 8}" y="{py(v) + 4:.1f}" text-anchor="end" font-size="11">{v:.1f}</text>')
+        for f in (0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0):
+            body.append(f'<text class="ink2" x="{px(f):.1f}" y="{y0 + panel_h + 17}" text-anchor="middle" '
+                        f'font-size="11">{f:.0%}</text>')
         for cooling, (cls, label) in COOLING.items():
             for r in sorted((r for r in rows if r["city"] == city and r["cooling"] == cooling),
                             key=lambda r: float(r["mean_it"])):
                 m, p = float(r["mean_it"]), float(r["pue"])
                 tip = f'{city_name(city)}, {label.lower()}, {r["style"].replace("_", " ")}: mean IT {m:.0%}, PUE {p:.3f}'
                 body.append(f'<circle class="{cls} dot" cx="{px(m):.1f}" cy="{py(p):.1f}" r="5"><title>{tip}</title></circle>')
-    body.append(f'<text class="ink2" x="{left + (w - 20 - left) / 2:.1f}" y="{h - 14}" text-anchor="middle">'
+    body.append(f'<text class="ink2" x="{left + (w - right - left) / 2:.1f}" y="{h - 14}" text-anchor="middle">'
                 'Mean IT load (fraction of design); each dot is one year-long run</text>')
     lo = {(c, k): min(float(r["pue"]) for r in rows if r["city"] == c and r["cooling"] == k) for c in CITIES for k in COOLING}
     hi = {(c, k): max(float(r["pue"]) for r in rows if r["city"] == c and r["cooling"] == k) for c in CITIES for k in COOLING}
@@ -158,7 +162,7 @@ def sweep_chart(rows: list[dict]) -> str:
             "fans and pumps at constant flow. PUE rises as mean load falls. "
             + "; ".join(f"{city_name(c)} {COOLING[k][1].lower()} {lo[(c, k)]:.3f} to {hi[(c, k)]:.3f}"
                         for c in CITIES for k in COOLING) + ".")
-    return svg(w, h, "Cooling-only PUE vs mean IT load", desc, body)
+    return svg(w, int(h), "Cooling-only PUE vs mean IT load", desc, body)
 
 
 def mlc_chart(rows: list[dict], limits: dict[str, float]) -> str:
