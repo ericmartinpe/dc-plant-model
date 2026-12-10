@@ -4,10 +4,6 @@ First-pass sizing, annual energy and ASHRAE 90.4 screening for the cooling plant
 
 This is a screening tool, not a design tool. It does not replace a load calculation, manufacturer selections, or a stamped design.
 
-## Status
-
-- **Done:** physics core, Schedule 40 header sizing, CLI, EPW weather input, economizer hours, EnergyPlus plant model and annual PUE, optional hourly IT load profile, UPS and distribution losses, variable-speed fans and pumps, ASHRAE 90.4 annualized MLC screening, seven example runs, tests.
-
 ## Run it
 
 ```bash
@@ -37,11 +33,11 @@ The end-to-end test is skipped if EnergyPlus is not found.
 
 The examples use TMY3 files that ship with EnergyPlus 25.2, in the `WeatherData` folder of the install, so there is nothing to download:
 
-| Example | Weather file | ASHRAE 169 climate zone |
-|---|---|---|
-| San Francisco | `USA_CA_San.Francisco.Intl.AP.724940_TMY3.epw` | 3C |
-| Chicago | `USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw` | 5A |
-| Tampa | `USA_FL_Tampa.Intl.AP.722110_TMY3.epw` | 2A |
+| Example | Weather file | ASHRAE 169 climate zone | 90.4 Table 6.5 process cooling limit (> 300 kW) |
+|---|---|---|---|
+| San Francisco | `USA_CA_San.Francisco.Intl.AP.724940_TMY3.epw` | 3C | 0.16 |
+| Chicago | `USA_IL_Chicago-OHare.Intl.AP.725300_TMY3.epw` | 5A | 0.18 |
+| Tampa | `USA_FL_Tampa.Intl.AP.722110_TMY3.epw` | 2A | 0.26 |
 
 `site.epw` takes an absolute path, or a file name or relative path. A relative one is looked up next to the input file first, then in the `WeatherData` folder next to the EnergyPlus executable (from `$ENERGYPLUS_EXE` if set, else the default install above). To use another climate, give the path to any EPW file.
 
@@ -167,18 +163,20 @@ All runs use constant-flow fans and pumps.
 
 `python scripts/annualized_mlc.py` runs each example case at constant 25%, 50%, 75% and 100% IT and computes the annualized MLC in the form of 90.4-2025 Equation 6.5: the sum of the four annual cooling energies divided by 2.5 × 8,760 h × design IT power. The model covers only the process cooling segment, so compare it with the **process cooling segment** column of Table 6.5, not the maximum annualized MLC. The script runs four variants, layering `inputs/mlc_assumptions.yaml` onto each input. The losses there just meet 90.4 Table 8.6. The variable-speed settings are assumptions.
 
-| Case | Base | + variable speed | + UPS and distribution losses | Both |
-|---|---|---|---|---|
-| San Francisco, 70% liquid | 0.089 | 0.061 | 0.115 | 0.078 |
-| San Francisco, air only | 0.222 | 0.153 | 0.249 | 0.171 |
-| Chicago, 70% liquid | 0.099 | 0.071 | 0.128 | 0.091 |
-| Chicago, air only | 0.245 | 0.178 | 0.274 | 0.198 |
-| Tampa, 70% liquid | 0.161 | 0.128 | 0.208 | 0.165 |
-| Tampa, air only | 0.405 | 0.330 | 0.452 | 0.367 |
+| Case | Base | + variable speed | + UPS and distribution losses | Both | Limit |
+|---|---|---|---|---|---|
+| San Francisco, 70% liquid | 0.089 | 0.061 | 0.115 | 0.078 | 0.16 |
+| San Francisco, air only | 0.222 | 0.153 | 0.249 | 0.171 | 0.16 |
+| Chicago, 70% liquid | 0.099 | 0.071 | 0.128 | 0.091 | 0.18 |
+| Chicago, air only | 0.245 | 0.178 | 0.274 | 0.198 | 0.18 |
+| Tampa, 70% liquid | 0.161 | 0.128 | 0.208 | 0.165 | 0.26 |
+| Tampa, air only | 0.405 | 0.330 | 0.452 | 0.367 | 0.26 |
+
+The "Both" column is the one to compare with the limit. With both, the 70% liquid designs pass in all three climates and the air-only designs miss in all three: by about 7% in San Francisco, 10% in Chicago and 41% in Tampa.
 
 ![Annualized MLC by case](docs/img/mlc_by_case.svg)
 
-The chart shows the "both" column. Add a city's process cooling limit from Table 6.5 with `python scripts/plot_results.py --limit san_francisco=X ...`. `--reuse` reads finished runs instead of running them again. The script also writes `runs/mlc/summary.csv`.
+The chart shows the "Both" column. To draw the Table 6.5 limits on it, run `python scripts/plot_results.py --limit san_francisco=0.16 --limit chicago=0.18 --limit tampa=0.26`. `annualized_mlc.py --reuse` reads finished runs instead of running them again. The script also writes `runs/mlc/summary.csv`.
 
 All 96 runs held their plant setpoints in every hour with no severe errors. Two things this does not establish:
 - **Compliance.** This is not a 90.4 compliance calculation.
@@ -201,8 +199,6 @@ The chiller curves are clamped at 10 °C leaving water (see Limitations). That i
 ## Pipe data
 
 `dcplant/data/pipe_schedule_40.csv` is the Schedule 40 table (NPS 1/8 to 24 in: OD, wall, ID), from The Engineering ToolBox, [ansi-steel-pipes-d_305](https://www.engineeringtoolbox.com/ansi-steel-pipes-d_305.html). That page cites ASTM A53, not ASME B36.10M.
-
-I checked the table against ASME B36.10M Schedule 40 dimensions. Wall and ID are rounded to 0.01 in; the standard gives them to 0.001 in. The difference is negligible for screening-level velocity and pressure drop.
 
 ## Credits and licenses
 
